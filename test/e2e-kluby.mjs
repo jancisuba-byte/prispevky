@@ -16,8 +16,8 @@ await p.type('#adm [name=club]', 'Neexistuje'); await p.type('#adm [name=code]',
 console.log('zlý názov:', await p.$eval('.toast', (e) => e.innerText).catch(() => '-'));
 await w(5200);
 await p.click('#reg'); await w();
-await p.type('[name=name]', 'AK Slávia Test'); await p.type('[name=iban]', 'SK31 1200 0000 1987 4263 7541');
-await p.type('[name=code]', '555555'); await p.type('[name=code2]', '555555');
+console.log('registrácia polia:', await p.$$eval('#rf label', (l) => l.map((x) => x.childNodes[0].textContent.trim()).join(', ')));
+await p.type('[name=name]', 'AK Slávia Test'); await p.type('#rf [name=code]', '555555');
 await p.click('#rf .primary'); await w(800);
 console.log('po registrácii:', await p.$eval('h1', (e) => e.innerText), '|', await p.$eval('.brand b', (e) => e.innerText));
 await p.type('#newg [name=name]', 'Juniori'); await p.type('#newg [name=monthly_fee]', '25'); await p.type('#newg [name=annual_fee]', '250'); await p.type('#newg [name=code]', '121212');

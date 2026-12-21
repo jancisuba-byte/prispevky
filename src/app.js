@@ -720,11 +720,11 @@ function viewLanding(list) {
     </ul>
     <form id="adm" class="form card"><b>Prihlásenie klubu</b>
       <label>Názov klubu <input name="club" required autocomplete="organization" value="${esc(last ? last.name : '')}"></label>
-      <label>Kód správcu <input name="code" type="password" inputmode="numeric" required autocomplete="current-password"></label>
+      <label>Heslo <input name="code" type="password" inputmode="numeric" required autocomplete="current-password"></label>
       <button class="primary">Prihlásiť sa</button></form>
-    ${api.registerClub ? `<section class="card"><b>Nový klub?</b><p class="muted small">Registrácia je zadarmo a hneď. Vyplníte názov klubu, IBAN a kód správcu.</p>
+    ${api.registerClub ? `<section class="card"><b>Nový klub?</b><p class="muted small">Registrácia je zadarmo a hneď. Stačí názov klubu a heslo.</p>
       <button id="reg">+ Zaregistrovať klub</button></section>` : ''}
-    ${api.mode === 'demo' ? '<div class="demo">Ukážka: klub „AC Stavbár Nitra“, kód správcu 000000.</div>' : ''}</div>`;
+    ${api.mode === 'demo' ? '<div class="demo">Ukážka: klub „AC Stavbár Nitra“, heslo 000000.</div>' : ''}</div>`;
   const findClub = (q) => {
     q = String(q).trim();
     const fromLink = (q.match(/[?&]klub=([^&#\s]+)/) || [])[1];
@@ -739,7 +739,7 @@ function viewLanding(list) {
       await api.signIn(c.admin_email, String(fd.get('code')));
       remember(c.slug); S.loginClub = c.slug; S.groupId = null; S.scroll = null; S.route = 'skupiny';
       await boot();
-    } catch { toast('Nesprávny názov klubu alebo kód.', true); }
+    } catch { toast('Nesprávny názov klubu alebo heslo.', true); }
   };
 
   if ($('#reg')) $('#reg').onclick = viewRegister;
@@ -763,27 +763,22 @@ function viewRegister() {
   app().innerHTML = `<div class="login"><h1>Nový klub</h1>
     <form id="rf" class="form card">
       <label>Názov klubu <input name="name" required placeholder="napr. AK Slávia Trnava"></label>
-      <label>IBAN klubu <input name="iban" placeholder="SK.. .... .... .... .... ...." autocomplete="off"></label>
-      <label>Názov účtu <input name="account_name" placeholder="nepovinné, inak názov klubu"></label>
-      <label>Kód správcu (aspoň 6 číslic) <input name="code" type="password" inputmode="numeric" pattern="[0-9]{6,}" minlength="6" required autocomplete="new-password"></label>
-      <label>Kód správcu znova <input name="code2" type="password" inputmode="numeric" required autocomplete="new-password"></label>
-      <p class="muted small">Kódom sa budete prihlasovať ako správca klubu. Zapíšte si ho. Skupiny a ich kódy pridáte po prihlásení v Nastaveniach.</p>
+      <label>Heslo (aspoň 6 číslic) <input name="code" type="password" inputmode="numeric" pattern="[0-9]{6,}" minlength="6" required autocomplete="new-password"></label>
+      <p class="muted small">Heslom sa budete prihlasovať ako správca klubu, zapíšte si ho. IBAN, skupiny a ich kódy doplníte po prihlásení v Nastaveniach.</p>
       <div class="btns"><button class="primary">Zaregistrovať klub</button><button type="button" id="rback">Späť</button></div>
     </form></div>`;
   $('#rback').onclick = () => viewLogin();
   $('#rf').onsubmit = async (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
-    const c = { name: String(fd.get('name')).trim(), iban: String(fd.get('iban')).replace(/\s/g, '').toUpperCase(), account_name: String(fd.get('account_name')).trim(), code: String(fd.get('code')) };
-    if (c.code !== String(fd.get('code2'))) return toast('Kódy sa nezhodujú.', true);
-    if (c.iban && !ibanOk(c.iban)) return toast('IBAN nie je platný, skontrolujte ho.', true);
+    const c = { name: String(fd.get('name')).trim(), iban: '', account_name: '', code: String(fd.get('code')) };
     try {
       const slug = await api.registerClub(c);
       remember(slug); S.loginClub = slug;
       const club = (await api.clubs()).find((x) => x.slug === slug);
       await api.signIn(club.admin_email, c.code);
       S.groupId = null; S.route = 'skupiny-nastavenie';
-      toast('Klub je zaregistrovaný. Pridajte skupiny.');
+      toast('Klub je zaregistrovaný. Doplňte IBAN a pridajte skupiny.');
       await boot();
     } catch (err) { toast(err.message || String(err), true); }
   };

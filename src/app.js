@@ -351,6 +351,16 @@ function viewMemberEdit(idStr) {
 
 function viewGroupSettings() {
   shell('Skupiny a príspevky', `
+    <form class="form card" id="newg">
+      <b>+ Nová skupina</b>
+      <label>Názov <input name="name" required placeholder="napr. Prípravka"></label>
+      <label>Vek <input name="age_label" placeholder="napr. 8–10 r."></label>
+      <label>Mesačne (€) <input name="monthly_fee" type="number" step="0.01" min="0" placeholder="prázdne = iba ročne"></label>
+      <label>Ročne (€) <input name="annual_fee" type="number" step="0.01" min="1" required></label>
+      <label>Prihlasovací kód skupiny (aspoň 6 číslic) <input name="code" inputmode="numeric" pattern="[0-9]{6,}" minlength="6" required autocomplete="off"></label>
+      <button class="primary">Pridať skupinu</button>
+    </form>
+    <h3>Existujúce skupiny</h3>
     <p class="muted">Prázdna mesačná suma znamená, že skupina platí iba ročne.</p>
     ${S.data.groups.map((g) => `<form class="form card" data-g="${g.id}">
       <label>Názov <input name="name" value="${esc(g.name)}" required></label>
@@ -358,6 +368,12 @@ function viewGroupSettings() {
       <label>Mesačne (€) <input name="monthly_fee" type="number" step="0.01" value="${esc(g.monthly_fee ?? '')}"></label>
       <label>Ročne (€) <input name="annual_fee" type="number" step="0.01" required value="${esc(g.annual_fee)}"></label>
       <button class="primary">Uložiť</button></form>`).join('')}`, { back: 'nastavenia' });
+  $('#newg').onsubmit = (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const g = { name: String(fd.get('name')).trim(), age_label: String(fd.get('age_label')).trim(), monthly_fee: fd.get('monthly_fee') === '' ? null : Number(fd.get('monthly_fee')), annual_fee: Number(fd.get('annual_fee')), code: String(fd.get('code')) };
+    act(() => api.createGroup(g), `Skupina ${g.name} pridaná. Kód: ${g.code}`);
+  };
   app().querySelectorAll('[data-g]').forEach((form) => (form.onsubmit = (e) => {
     e.preventDefault();
     const fd = new FormData(form);

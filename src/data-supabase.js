@@ -23,6 +23,9 @@ export async function signIn(email, code) {
   ok(await sb.auth.signInWithPassword({ email, password: String(code) }));
 }
 export async function signOut() { await sb.auth.signOut(); }
+export async function createGroup(g) {
+  return ok(await sb.rpc('create_group', { p_name: g.name, p_age: g.age_label, p_monthly: g.monthly_fee, p_annual: g.annual_fee, p_code: g.code }));
+}
 export async function setGroupCode(group_id, code) {
   ok(await sb.rpc('set_group_code', { gid: group_id, code: String(code) }));
 }

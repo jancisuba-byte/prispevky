@@ -50,5 +50,18 @@ await p.click('#out'); await w();
 await p.click('[data-i="4"]'); await w(); await p.type('#code', '123456'); await p.click('#cf .primary'); await w();
 const box = await p.$('[data-yr]:not(:checked)'); await box.click(); await w();
 console.log('Silvia:', (await p.$eval('table.tbl', (t) => t.innerText)).replace(/\s+/g, ' '));
+// správca pridá skupinu
+await p.click('#out'); await w();
+await p.click('.adm'); await w(); await p.type('#code', '000000'); await p.click('#cf .primary'); await w();
+for (const l of await p.$$('.atabs a')) if ((await l.evaluate((e) => e.innerText)) === 'Nastavenia') { await l.click(); await w(); break; }
+await p.click('a[href="#/skupiny-nastavenie"]'); await w();
+await p.type('#newg [name=name]', 'Prípravka'); await p.type('#newg [name=annual_fee]', '250'); await p.type('#newg [name=code]', '424242');
+await p.click('#newg .primary'); await w();
+await w(3000);
+await p.click('#out'); await w();
+const opts = await p.$$eval('.pick-group button', (b) => b.map((x) => x.innerText.split('\n')[0]));
+console.log('skupiny na úvode:', opts.join(', '));
+await p.click(`[data-i="${opts.indexOf('Prípravka')}"]`); await w(); await p.type('#code', '424242'); await p.click('#cf .primary'); await w();
+console.log('nová skupina:', await p.$eval('.ghead', (e) => e.innerText.replace(/\n/g, ' ')).catch(() => 'ZLYHALO'));
 console.log('CHYBY', errs);
 await b.close();

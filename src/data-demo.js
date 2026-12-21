@@ -64,6 +64,15 @@ export async function signIn(userId, code) {
   db.user = userId; persist();
 }
 export async function signOut() { db.user = null; persist(); }
+export async function createGroup(g) {
+  if (me().role !== 'admin') throw new Error('Skupinu môže pridať iba správca.');
+  if (!g.name) throw new Error('Zadajte názov skupiny.');
+  if (!/^[0-9]{6,}$/.test(g.code)) throw new Error('Kód musí mať aspoň 6 číslic.');
+  const id = Math.max(...db.groups.map((x) => x.id)) + 1;
+  db.groups.push({ id, name: g.name, trainer_name: g.name, age_label: g.age_label, monthly_fee: g.monthly_fee, annual_fee: g.annual_fee, sort: id });
+  db.users.push({ id: `g${id}`, name: g.name, role: 'trainer', groupIds: [id], code: g.code });
+  log('groups', 'INSERT', { name: g.name }); persist(); return id;
+}
 export async function setGroupCode(groupId, code) {
   if (me().role !== 'admin') throw new Error('Iba správca.');
   if (!/^[0-9]{6,}$/.test(code)) throw new Error('Kód musí mať aspoň 6 číslic.');

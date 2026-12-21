@@ -29,6 +29,10 @@ console.log('po registrácii:', (await p.$eval('#app', (e) => e.innerText)).repl
 await w(5300); await p.click('#home2'); await w();
 await p.type('#adm [name=club]', 'spravca@slavia.sk'); await p.type('#adm [name=code]', 'tajne1'); await p.click('#adm button'); await w();
 console.log('pred potvrdením:', await p.$eval('.toast', (e) => e.innerText).catch(() => '-'));
+console.log('obrazovka:', await p.$eval('h1', (e) => e.innerText));
+await w(5300); await p.click('#resend'); await w();
+console.log('poslať znova:', await p.$eval('.toast', (e) => e.innerText).catch(() => '-'));
+await w(5300); await p.click('#home2'); await w();
 await p.$eval('#adm [name=club]', (e) => (e.value = '')); await p.type('#adm [name=club]', 'AK Slávia Test'); await p.$eval('#adm [name=code]', (e) => (e.value = '')); await p.type('#adm [name=code]', 'tajne1'); await w(5300); await p.click('#adm button'); await w();
 console.log('neaktívny klub podľa názvu:', await p.$eval('.toast', (e) => e.innerText).catch(() => '-'));
 await w(5300);

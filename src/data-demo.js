@@ -66,6 +66,10 @@ export async function clubLogin(q) {
 export async function demoConfirm(email) {
   const c = db.clubs.find((x) => x.admin_email === email); if (c) c.active = true; persist();
 }
+/** Ukážka: opätovné poslanie potvrdenia (nič neposiela). */
+export async function resendConfirm(email) {
+  if (!db.clubs.some((x) => x.admin_email === email && !x.active)) throw new Error('Pre tento e-mail nečaká žiadna registrácia.');
+}
 export async function loginOptions(club) {
   const cid = club ? club.id : 1;
   return [

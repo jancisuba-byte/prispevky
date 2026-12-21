@@ -747,7 +747,13 @@ function viewLanding(list) {
       S.groupId = null; S.scroll = null; S.route = 'skupiny';
       await boot();
       if (S.data?.club) { remember(S.data.club.slug); S.loginClub = S.data.club.slug; }
-    } catch (err) { toast(/confirm/i.test(err.message) ? 'Najprv potvrďte e-mail – kliknite na odkaz, ktorý sme vám poslali.' : 'Nesprávne prihlasovacie údaje.', true); }
+    } catch (err) {
+      if (/confirm/i.test(err.message)) {
+        toast('Najprv potvrďte e-mail – kliknite na odkaz, ktorý sme vám poslali.', true);
+        return viewCheckEmail({ email, name: '', code: String(fd.get('code')) });
+      }
+      toast('Nesprávne prihlasovacie údaje.', true);
+    }
   };
 
   if ($('#reg')) $('#reg').onclick = viewRegister;
@@ -794,12 +800,18 @@ function viewRegister() {
 }
 function viewCheckEmail(c) {
   app().innerHTML = `<div class="login"><h1>Skontrolujte e-mail</h1>
-    <section class="card"><p>Na adresu <b>${esc(c.email)}</b> sme poslali odkaz na potvrdenie registrácie klubu <b>${esc(c.name)}</b>.</p>
+    <section class="card"><p>Na adresu <b>${esc(c.email)}</b> sme poslali odkaz na potvrdenie registrácie klubu${c.name ? ` <b>${esc(c.name)}</b>` : ''}.</p>
     <p>Kliknite na odkaz v e-maile. Potom sa na úvodnej stránke prihláste e-mailom a heslom.</p>
     <p class="muted small">E-mail nevidíte? Pozrite aj do priečinka Spam alebo Hromadné.</p></section>
     ${api.demoConfirm ? '<div class="btns col"><button class="primary" id="dconf">Ukážka: potvrdiť e-mail a prihlásiť sa</button></div>' : ''}
-    <div class="btns col"><button id="home2">Na úvodnú stránku</button></div></div>`;
+    <div class="btns col"><button id="resend">Poslať potvrdenie znova</button><button id="home2">Na úvodnú stránku</button></div></div>`;
   $('#home2').onclick = () => viewLogin();
+  $('#resend').onclick = async (e) => {
+    e.target.disabled = true;
+    try { await api.resendConfirm(c.email); toast('Nový odkaz sme poslali na ' + c.email + '. Použite najnovší e-mail.'); }
+    catch (err) { toast(err.message || String(err), true); }
+    setTimeout(() => { e.target.disabled = false; }, 30000);
+  };
   if ($('#dconf')) $('#dconf').onclick = async () => { await api.demoConfirm(c.email); await api.signIn(c.email, c.code); S.route = 'skupiny-nastavenie'; toast('Klub je zapnutý. Doplňte IBAN a pridajte skupiny.'); await boot(); };
 }
 

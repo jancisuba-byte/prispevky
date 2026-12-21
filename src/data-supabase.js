@@ -44,6 +44,10 @@ export async function registerClub(c) {
   if (r.data.session) await sb.auth.signOut(); // potvrdenie e-mailu je vypnuté – aj tak chceme, aby sa prihlásil
   return { confirm: true };
 }
+export async function resendConfirm(email) {
+  const r = await sb.auth.resend({ type: 'signup', email, options: { emailRedirectTo: location.origin + location.pathname } });
+  if (r.error) throw new Error(/rate|seconds/i.test(r.error.message) ? 'Počkajte chvíľu a skúste znova.' : r.error.message);
+}
 export async function setAdminCode(code) { ok(await sb.rpc('set_admin_code', { code: String(code) })); }
 export async function signIn(email, code) {
   ok(await sb.auth.signInWithPassword({ email, password: String(code) }));

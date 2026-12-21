@@ -130,3 +130,11 @@ label.yr:has(input:disabled) { opacity:.45; }
 .top .brand { flex:1; min-width:0; display:grid; line-height:1.15; }
 .top .brand b { font-size:17px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .top .brand h1 { font-size:13px; font-weight:500; opacity:.85; margin:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+/* výpis z účtu */
+.card.st { border-left:4px solid var(--line); }
+.card.st.on { border-left-color:var(--blue); }
+.strow { display:flex; justify-content:space-between; align-items:baseline; font-size:17px; }
+.card.st select { width:100%; font-size:16px; padding:6px; margin-top:4px; }
+.chk { display:flex; gap:8px; align-items:center; font-weight:600; }
+.btns.sticky { position:sticky; bottom:0; background:var(--bg, #f4f5f7); padding:8px 0; margin:0; }
+label.file { cursor:pointer; }

@@ -1,6 +1,7 @@
 // Členské príspevky – AC Stavbár Nitra. Jednoduchá PWA bez frameworku.
 import { CONFIG } from './config.js';
 import { MONTHS, ANNUAL, chargesFor, sumDebt, planFor, canMonthly, canAnnual, joinedMidYear, eur } from './fees.js';
+import { readText, parseStatement, matchMembers, allocate } from './statement.js';
 
 let api; // dátová vrstva (demo alebo supabase)
 const S = { data: null, year: new Date().getFullYear(), groupId: null, q: '', scroll: null, route: 'skupiny' };
@@ -233,8 +234,120 @@ function viewOverview() {
     ${rows.map((r) => `<tr><td>${esc(r.g.name)}</td><td>${r.n}</td><td>${eur(r.due)}</td><td class="${r.debt ? 'owe' : ''}">${eur(r.debt)}</td></tr>`).join('')}</table>
     <h3>Dlžníci</h3>
     <ul class="list">${debtors.map(({ m, d }) => `<li class="card link"><a href="#/clen/${m.id}"><span class="name">${esc(memberName(m))}</span><span class="debt owe">${eur(d)}</span><div class="muted">${esc(groupOf(m)?.name)}</div></a></li>`).join('') || '<li class="empty">Nikto nedlhuje.</li>'}</ul>
-    <div class="btns"><button id="csv">Stiahnuť úhrady (CSV pre hospodárku)</button></div>`);
+    <div class="btns"><a class="btn primary" href="#/vypis">Nahrať výpis z účtu</a><button id="csv">Stiahnuť úhrady (CSV pre hospodárku)</button></div>`);
   $('#csv').onclick = exportCsv;
+}
+
+// ---------- Výpis z účtu (správca) ----------
+// Správca nahrá mesačný výpis (CSV alebo XML camt.053), appka navrhne spárovanie podľa mena v poznámke.
+const fmtDate = (d) => (d ? d.split('-').reverse().join('. ') : '');
+const periodText = (it) => (it.month === ANNUAL ? `celý rok ${S.year}` : MONTHS[it.month - 1]);
+
+/** Vypočíta rozdelenie všetkých platieb výpisu postupne (aby dve platby nezaplatili ten istý mesiac). */
+function planStatement() {
+  const extra = [], planOver = {};
+  const memberNow = (m) => (planOver[m.id] ? { ...m, plans: { ...(m.plans || {}), [S.year]: 'annual' } } : m);
+  const charges = (m) => chargesFor(memberNow(m), groupOf(m), S.year, marksOf(m.id), [...paysOf(m.id), ...extra.filter((x) => x.member_id === m.id)]);
+  for (const r of S.stmt.rows) {
+    r.alloc = null;
+    if (r.done || !r.ids.length) continue;
+    const ms = r.ids.map((id) => S.data.members.find((m) => m.id === id)).filter(Boolean);
+    const g = (m) => groupOf(m);
+    r.alloc = allocate(r.e.amount, ms, {
+      chargesOf: charges,
+      annualOk: (m) => canAnnual(g(m)) && !joinedMidYear(m, S.year),
+      annualFee: (m) => (m.annual_amount != null && m.annual_amount !== '' ? Number(m.annual_amount) : Number(g(m).annual_fee)),
+    });
+    if (r.checked) for (const it of r.alloc.items) {
+      extra.push({ member_id: it.member.id, month: it.month, amount: it.amount });
+      if (it.switchToAnnual) planOver[it.member.id] = true;
+    }
+  }
+}
+
+function viewStatement() {
+  const st = S.stmt;
+  const members = [...activeMembers()].sort((a, b) => a.last_name.localeCompare(b.last_name, 'sk') || a.first_name.localeCompare(b.first_name, 'sk'));
+  if (!st) {
+    shell('Výpis z účtu', `
+      <section class="card">
+        <p>Nahrajte mesačný výpis z účtu klubu (z internet bankingu Poštovej banky / 365.bank) ako <b>CSV</b> alebo <b>XML</b> (camt.053).</p>
+        <p class="muted">Appka nájde prijaté platby a podľa mena dieťaťa v poznámke ich navrhne priradiť. Nič sa nezapíše, kým to nepotvrdíte. Výpis sa nikam neposiela, spracuje sa iba v tomto prehliadači.</p>
+        <label class="btn primary file">Vybrať súbor výpisu<input type="file" id="stfile" accept=".csv,.xml,.txt,text/csv,text/xml,application/xml" hidden></label>
+      </section>
+      <p class="muted small">Tip: poproste rodičov, aby do poznámky k platbe písali celé meno dieťaťa.</p>`, { back: 'prehlad' });
+    $('#stfile').onchange = async (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      try {
+        const entries = parseStatement(await readText(f));
+        const done = new Set(S.data.payments.map((p) => String(p.note || '').split(' ')[0]).filter((n) => n.startsWith('vypis:')));
+        S.stmt = { name: f.name, rows: entries.map((e) => {
+          const mm = matchMembers(e, activeMembers());
+          return { e, ids: mm.ids, sure: mm.sure, done: done.has(e.ref), checked: mm.sure && !done.has(e.ref) };
+        }) };
+        if (!entries.length) toast('Vo výpise sa nenašli žiadne prijaté platby.', true);
+        render();
+      } catch (err) { toast(err.message || String(err), true); }
+    };
+    return;
+  }
+  planStatement();
+  const opts = (ids) => `<option value="">— nepriradiť —</option>
+    ${ids.length > 1 ? `<option value="${ids.join(',')}" selected>${esc(ids.map((id) => memberName(S.data.members.find((m) => m.id === id))).join(' + '))}</option>` : ''}
+    ${members.map((m) => `<option value="${m.id}" ${ids.length === 1 && ids[0] === m.id ? 'selected' : ''}>${esc(m.last_name + ' ' + m.first_name)} (${esc(groupOf(m)?.name)})</option>`).join('')}`;
+  const card = (r, i) => {
+    const a = r.alloc;
+    const wrongYear = r.e.date && !r.e.date.startsWith(String(S.year));
+    const what = a ? a.items.map((it) => `${r.ids.length > 1 ? esc(it.member.first_name) + ' ' : ''}${periodText(it)} ${eur(it.amount)}`).join(', ') : '';
+    return `<section class="card st ${r.checked ? 'on' : ''}">
+      <div class="strow"><b>${eur(r.e.amount)}</b><span class="muted">${fmtDate(r.e.date)}</span></div>
+      <div>${esc(r.e.payer || '')}</div>
+      <div class="muted">${esc(r.e.note || '(bez poznámky)')}${r.e.vs ? ` · VS ${esc(r.e.vs)}` : ''}</div>
+      <label>Atlét <select data-who="${i}">${opts(r.ids)}</select></label>
+      ${a ? `<div class="small">${a.items.length ? 'Zapíše sa: ' + what : '<span class="owe">Nemá nič nezaplatené v roku ' + S.year + '.</span>'}${a.left > 0 ? ` · <span class="owe">preplatok ${eur(a.left)}</span>` : ''}</div>` : ''}
+      ${wrongYear ? `<div class="small owe">Platba je z iného roka než ${S.year} – skontrolujte rok hore.</div>` : ''}
+      ${a && a.items.length ? `<label class="chk"><input type="checkbox" data-ok="${i}" ${r.checked ? 'checked' : ''}> Zapísať</label>` : ''}
+    </section>`;
+  };
+  const idx = st.rows.map((r, i) => [r, i]);
+  const sure = idx.filter(([r]) => !r.done && r.sure);
+  const check = idx.filter(([r]) => !r.done && !r.sure && r.ids.length);
+  const none = idx.filter(([r]) => !r.done && !r.sure && !r.ids.length);
+  const done = idx.filter(([r]) => r.done);
+  const n = st.rows.filter((r) => r.checked && r.alloc?.items.length).length;
+  const sec = (title, list, hint) => (list.length ? `<h3>${title} (${list.length})</h3>${hint ? `<p class="muted small">${hint}</p>` : ''}${list.map(([r, i]) => card(r, i)).join('')}` : '');
+  shell('Výpis z účtu', `
+    <p class="muted">${esc(st.name)} · prijatých platieb: ${st.rows.length} · zapisuje sa do roku <b>${S.year}</b></p>
+    ${sec('Spárované podľa mena', sure)}
+    ${sec('Na kontrolu', check, 'Sedí iba priezvisko. Skontrolujte dieťa a zaškrtnite Zapísať.')}
+    ${sec('Nespárované', none, 'Meno sa nenašlo. Ak viete, komu platba patrí, vyberte atléta.')}
+    ${done.length ? `<p class="muted">Už zapísané skôr: ${done.length} ${done.length === 1 ? 'platba' : 'platby'} (preskočené).</p>` : ''}
+    <div class="btns sticky"><button class="primary" id="stsave" ${n ? '' : 'disabled'}>Zapísať označené (${n})</button><button id="stnew">Iný výpis</button></div>`, { back: 'prehlad' });
+  app().querySelectorAll('[data-who]').forEach((s) => (s.onchange = () => {
+    const r = st.rows[Number(s.dataset.who)];
+    r.ids = s.value ? s.value.split(',').map(Number) : [];
+    r.checked = r.ids.length > 0; r.sure = r.sure && r.checked;
+    render();
+  }));
+  app().querySelectorAll('[data-ok]').forEach((c) => (c.onchange = () => { st.rows[Number(c.dataset.ok)].checked = c.checked; render(); }));
+  $('#stnew').onclick = () => { S.stmt = null; render(); };
+  $('#stsave').onclick = () => act(async () => {
+    const rows = [], switched = new Set();
+    for (const r of st.rows) {
+      if (!r.checked || !r.alloc?.items.length) continue;
+      for (const it of r.alloc.items) {
+        if (it.switchToAnnual && !switched.has(it.member.id)) {
+          switched.add(it.member.id);
+          const m = it.member;
+          await api.saveMember({ ...m, plans: { ...(m.plans || {}), [S.year]: 'annual' } });
+        }
+        rows.push({ member_id: it.member.id, year: S.year, month: it.month, amount: it.amount, method: 'transfer', paid_on: r.e.date || today(),
+          note: `${r.e.ref} ${(r.e.payer + ' ' + r.e.note).trim()}`.slice(0, 300) });
+      }
+      r.done = true; r.checked = false;
+    }
+    if (rows.length) await api.addPayments(rows);
+  }, 'Platby z výpisu zapísané');
 }
 
 function exportCsv() {
@@ -446,6 +559,7 @@ function render() {
     case 'clen-edit': return viewMemberEdit(arg);
     case 'skupiny-nastavenie': return admin ? viewGroupSettings() : viewGroups();
     case 'historia': return admin ? viewAudit() : viewGroups();
+    case 'vypis': return admin ? viewStatement() : viewGroups();
     default: return viewGroups();
   }
 }

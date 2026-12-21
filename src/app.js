@@ -101,8 +101,7 @@ function viewGroups() {
   const yearBox = (m) => {
     const c = chargesOf(m);
     const on = planFor(m, g, S.year) === 'annual' && c[0]?.paid;
-    const blocked = canMonthly(g) && joinedMidYear(m, S.year); // nové dieťa počas roka platí mesačne
-    return `<label class="yr ${on ? 'on' : ''}" title="${blocked ? 'Nové dieťa počas roka platí mesačne' : 'Zaplatené na celý rok'}"><input type="checkbox" data-yr="${m.id}" ${on ? 'checked' : ''} ${blocked ? 'disabled' : ''}> celý rok</label>`;
+    return `<label class="yr ${on ? 'on' : ''}" title="Zaplatené na celý rok ${S.year}"><input type="checkbox" data-yr="${m.id}" ${on ? 'checked' : ''}> celý rok</label>`;
   };
   const nameCell = (m) => { const d = sumDebt(chargesOf(m)); return `<th class="nm" scope="row"><a href="#/clen/${m.id}">${esc(m.first_name)}<br>${esc(m.last_name)}</a>${d ? `<small class="owe">dlh ${eur(d)}</small>` : ''}${yearBox(m)}</th>`; };
   const bindYear = () => app().querySelectorAll('[data-yr]').forEach((b) => (b.onchange = () => act(() => api.setAnnualPaid(Number(b.dataset.yr), S.year, b.checked), b.checked ? 'Zaplatené na celý rok' : 'Ročná platba zrušená')));
@@ -482,7 +481,7 @@ function viewMemberEdit(idStr) {
     let h = '';
     if (!canMonthly(g)) h = `Skupina ${g.name} platí iba ročne (${eur(g.annual_fee)}).`;
     else if (!canAnnual(g)) h = 'Skupina platí iba mesačne.';
-    else if (fd.get('plan') === 'annual' && joinedMidYear(tmp, S.year)) h = 'Nové dieťa počas roka platí v tomto roku mesačne.';
+    else if (fd.get('plan') === 'annual' && joinedMidYear(tmp, S.year)) h = 'Nové dieťa počas roka bežne platí mesačne. Ročne nastavte, iba ak naozaj zaplatilo celý rok.';
     if (admin && !canMonthly(g) && joinedMidYear(tmp, S.year)) h += ' Prišlo počas roka: ak má platiť menej, vyplňte inú ročnú sumu.';
     const ph = $('#planhint'); if (ph) ph.textContent = h;
   };

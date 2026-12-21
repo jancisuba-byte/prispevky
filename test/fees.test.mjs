@@ -21,6 +21,8 @@ const nm = { joined_on: '2026-03-10', plan: 'annual' };
 assert.equal(planFor(nm, g40, 2026), 'monthly');
 c = chargesFor(nm, g40, 2026, new Map(), [], today);
 assert.equal(c[0].month, 3); assert.equal(c.length, 10); assert.equal(sumDebt(c), 40);
+// tréner výslovne odklikol „celý rok“ -> ročne aj pre nového člena
+assert.equal(planFor({ ...nm, plans: { 2026: 'annual' } }, g40, 2026), 'annual');
 // v ďalšom roku už môže ročne
 assert.equal(planFor(nm, g40, 2027), 'annual');
 // Silvia skupina: iba ročne, choroba sa neráta

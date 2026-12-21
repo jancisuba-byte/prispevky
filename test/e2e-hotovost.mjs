@@ -19,4 +19,13 @@ console.log('po zrušení:', await cell());
 await p.click('[data-mark^="1:12:"].full'); await w();
 await p.click('th.nm a'); await w();
 console.log('karta:', (await p.$eval('main', (e) => e.innerText)).replace(/\n+/g, ' | ').slice(0, 400));
+// nové dieťa (pridané dnes) – tréner odklikne celý rok
+await p.click('.back'); await w();
+await p.click('a[href="#/clen-edit/new"]'); await w();
+await p.type('input[name=first_name]', 'Nora'); await p.type('input[name=last_name]', 'Nová'); await p.click('#f .primary'); await w();
+await p.click('.back'); await w();
+const id = await p.$$eval('[data-yr]', (x) => x.find((e) => e.closest('tr').innerText.includes('Nora')).dataset.yr);
+console.log('nové dieťa, celý rok zakázaný?', await p.$eval(`[data-yr="${id}"]`, (e) => e.disabled));
+await p.click(`[data-yr="${id}"]`); await w();
+console.log('nové dieťa po odkliknutí:', await p.$eval(`[data-yr="${id}"]`, (e) => e.checked + ' ' + e.closest('tr').innerText.replace(/\n/g, ' ').slice(0, 80)));
 console.log('CHYBY', errs); await b.close();

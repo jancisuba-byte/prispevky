@@ -21,7 +21,8 @@ export function planFor(member, group, year) {
   const wanted = (member.plans && member.plans[year]) || member.plan || 'monthly';
   if (!canMonthly(group)) return 'annual';
   if (!canAnnual(group)) return 'monthly';
-  if (wanted === 'annual' && joinedMidYear(member, year)) return 'monthly'; // nový člen počas roka platí mesačne
+  // nový člen počas roka platí mesačne, ak tréner/správca výslovne neodklikol „celý rok“ pre tento rok
+  if (wanted === 'annual' && joinedMidYear(member, year) && !(member.plans && member.plans[year] === 'annual')) return 'monthly';
   return wanted;
 }
 

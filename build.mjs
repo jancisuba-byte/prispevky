@@ -4,7 +4,12 @@ import { cpSync, rmSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 rmSync('docs', { recursive: true, force: true });
 mkdirSync('docs');
 cpSync('public', 'docs', { recursive: true });
-await build({ entryPoints: ['src/main.js'], bundle: true, splitting: true, format: 'esm', outdir: 'docs', minify: true, target: 'es2020', legalComments: 'none' });
+// názvy súborov s hashom: po každej zmene má prehliadač nový súbor a nepoužije starý z cache
+const res = await build({ entryPoints: ['src/main.js'], bundle: true, splitting: true, format: 'esm', outdir: 'docs', entryNames: '[name]-[hash]', minify: true, target: 'es2020', legalComments: 'none', metafile: true });
+const mainFile = Object.keys(res.metafile.outputs).find((f) => /docs\/main-[^/]+\.js$/.test(f)).split('/').pop();
+const version = mainFile.replace(/^main-|\.js$/g, '');
+writeFileSync('docs/index.html', readFileSync('docs/index.html', 'utf8').replace('src="main.js"', `src="${mainFile}"`).replace('href="style.css"', `href="style.css?v=${version}"`));
+writeFileSync('docs/sw.js', readFileSync('docs/sw.js', 'utf8').replace("prispevky-v2", `prispevky-${version}`));
 // Ukážka v jednom súbore (bez databázy)
 const r = await build({ entryPoints: ['src/main-demo.js'], bundle: true, format: 'iife', minify: true, write: false, target: 'es2020', legalComments: 'none' });
 const css = readFileSync('public/style.css', 'utf8');

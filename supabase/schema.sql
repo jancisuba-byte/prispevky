@@ -240,6 +240,24 @@ insert into public.groups (name, trainer_name, age_label, monthly_fee, annual_fe
   ('Vedenie/tréneri', null, null, null, 300, 'vedenie@prispevky.acstavbar.sk', 9);
 update public.groups set is_staff = true where login_email = 'vedenie@prispevky.acstavbar.sk';
 
+-- Účet klubu (IBAN, názov účtu) – mení správca v appke
+create table if not exists public.club_settings (
+  id int primary key default 1 check (id = 1),
+  iban text not null default '',
+  account_name text not null default '',
+  updated_at timestamptz not null default now()
+);
+insert into public.club_settings (id, iban, account_name)
+values (1, 'SK5965000000000020236790', 'AC Stavbár Nitra') on conflict (id) do nothing;
+alter table public.club_settings enable row level security;
+grant select, update on public.club_settings to authenticated;
+drop policy if exists club_settings_read on public.club_settings;
+create policy club_settings_read on public.club_settings for select to authenticated using (true);
+drop policy if exists club_settings_admin on public.club_settings;
+create policy club_settings_admin on public.club_settings for update to authenticated using (is_admin()) with check (is_admin());
+drop trigger if exists audit_club_settings on public.club_settings;
+create trigger audit_club_settings after update on public.club_settings for each row execute function public.audit();
+
 -- Potom v Authentication -> Users -> Add user vytvorte 10 účtov (zaškrtnúť Auto Confirm):
 -- spravca@prispevky.acstavbar.sk a 9 e-mailov skupín vyššie. Heslo = počiatočný kód (aspoň 6 číslic).
 -- Účty sa samy prepoja so skupinami; ďalšie kódy mení správca v aplikácii (Nastavenia -> Kódy skupín).

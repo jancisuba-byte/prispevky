@@ -40,9 +40,12 @@ export async function load(year) {
     sb.from('month_marks').select('member_id,year,month,sick').eq('year', year).then(ok),
     sb.from('payments').select('*').eq('year', year).then(ok),
   ]);
+  // účet klubu; kým nie je spustená aktualizácia 4, platí IBAN z config.js
+  const st = await sb.from('club_settings').select('iban,account_name').eq('id', 1).maybeSingle();
+  const settings = st.data || { iban: CONFIG.IBAN, account_name: CONFIG.CLUB_NAME, missing: true };
   return {
     me: { ...profile, groupIds: tg.map((t) => t.group_id) },
-    groups, members, marks, payments,
+    groups, members, marks, payments, settings,
   };
 }
 
@@ -54,6 +57,11 @@ export async function setMark(member_id, year, month, sick) {
 }
 export async function setAnnualPaid(member_id, year, paid) {
   ok(await sb.rpc('set_annual_paid', { mid: member_id, yr: year, paid }));
+}
+export async function saveSettings(s) {
+  const r = await sb.from('club_settings').update({ iban: s.iban, account_name: s.account_name, updated_at: new Date().toISOString() }).eq('id', 1).select();
+  if (r.error) throw new Error(/club_settings/.test(r.error.message) ? 'V databáze chýba aktualizácia 4 (účet klubu). Spustite ju v Supabase SQL Editore.' : r.error.message);
+  if (!r.data?.length) throw new Error('Uložiť môže iba správca (alebo chýba aktualizácia 4 v databáze).');
 }
 export async function addPayments(rows) { ok(await sb.from('payments').insert(rows)); }
 export async function deletePayment(id) { ok(await sb.from('payments').delete().eq('id', id)); }

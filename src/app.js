@@ -14,6 +14,8 @@ const isAdmin = () => S.data?.me?.role === 'admin';
 // ---------- odvodené údaje ----------
 const groupOf = (m) => S.data.groups.find((g) => g.id === m.group_id);
 const memberName = (m) => `${m.first_name} ${m.last_name}`;
+const club = () => S.data?.settings || { iban: CONFIG.IBAN, account_name: CONFIG.CLUB_NAME };
+const fmtIban = (v) => String(v || '').replace(/\s/g, '').replace(/(.{4})/g, '$1 ').trim();
 const payNote = (m) => `${memberName(m)}${m.birth_year ? ' ' + m.birth_year : ''}`; // čo píšu rodičia do poznámky k platbe
 const marksOf = (mid) => new Map(S.data.marks.filter((s) => s.member_id === mid).map((s) => [s.month, s.sick]));
 const paysOf = (mid) => S.data.payments.filter((p) => p.member_id === mid);
@@ -172,7 +174,7 @@ function viewMember(id) {
       ${m.parent_name || m.phone ? `<div>Rodič: ${esc(m.parent_name || '')} ${m.phone ? `<a class="call" href="tel:${esc(m.phone.replace(/\s/g, ''))}">📞 ${esc(m.phone)}</a>` : ''}</div>` : ''}
       ${m.email ? `<div>${esc(m.email)}</div>` : ''}
       ${m.note ? `<div class="muted">${esc(m.note)}</div>` : ''}
-      <div class="small">Platba na účet ${esc(CONFIG.IBAN.replace(/(.{4})/g, '$1 ').trim())}, do poznámky: <b>${esc(payNote(m))}</b></div>
+      <div class="small">Platba na účet ${esc(fmtIban(club().iban))}${club().account_name ? ` (${esc(club().account_name)})` : ''}, do poznámky: <b>${esc(payNote(m))}</b></div>
       ${isAdmin() ? `<a class="btn" href="#/clen-edit/${m.id}">Upraviť</a>` : ''}
     </section>
     <h3>Príspevky ${S.year} · dlh ${eur(sumDebt(ch))}</h3>
@@ -369,12 +371,40 @@ function viewSettings() {
   shell('Nastavenia', `
     <ul class="list menu">
       <li><a href="#/skupiny-nastavenie">Skupiny a výška príspevkov</a></li>
+      <li><a href="#/ucet">🏦 Účet klubu (IBAN)</a></li>
       <li><a href="#/kody">Kódy skupín</a></li>
       <li><a href="#/historia">História zmien</a></li></ul>
     ${api.mode === 'demo' ? '<div class="btns"><button class="danger" id="reset">Obnoviť ukážkové dáta</button></div>' : ''}
-    <p class="muted small">Príspevky ${CONFIG.CLUB_NAME}, platby na účet ${CONFIG.IBAN.replace(/(.{4})/g, '$1 ').trim()}. Chýbal aspoň 3/4 mesiaca = ${eur(CONFIG.SICK_FEE)}, iba pri mesačnej platbe. Nové dieťa počas roka platí mesačne.</p>`);
+    <p class="muted small">Príspevky ${CONFIG.CLUB_NAME}, platby na účet ${esc(fmtIban(club().iban))}. Chýbal aspoň 3/4 mesiaca = ${eur(CONFIG.SICK_FEE)}, iba pri mesačnej platbe. Nové dieťa počas roka platí mesačne.</p>`);
   const r = $('#reset');
   if (r) r.onclick = async () => { api.resetDemo(); await api.signIn('admin', '000000'); S.data = await api.load(S.year); go('skupiny'); toast('Ukážka obnovená'); };
+}
+
+// ---------- Účet klubu (správca) ----------
+function ibanOk(v) {
+  const s = v.replace(/\s/g, '').toUpperCase();
+  if (!/^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/.test(s)) return false;
+  const r = (s.slice(4) + s.slice(0, 4)).replace(/[A-Z]/g, (c) => String(c.charCodeAt(0) - 55));
+  let m = 0; for (const d of r) m = (m * 10 + Number(d)) % 97;
+  return m === 1;
+}
+function viewAccount() {
+  const c = club();
+  shell('Účet klubu', `
+    <form id="acc" class="card form">
+      <label>IBAN <input name="iban" value="${esc(fmtIban(c.iban))}" autocomplete="off" inputmode="text" required></label>
+      <label>Názov účtu <input name="account_name" value="${esc(c.account_name || '')}" placeholder="napr. AC Stavbár Nitra"></label>
+      <p class="muted small">Zobrazí sa pri každom dieťati spolu s textom do poznámky k platbe, aby ho tréneri mohli poslať rodičom.</p>
+      <div class="btns"><button class="primary">Uložiť</button></div>
+    </form>
+    ${c.missing ? '<p class="small owe">V databáze ešte nie je spustená aktualizácia 4 (účet klubu), zatiaľ sa používa pôvodný IBAN.</p>' : ''}`, { back: 'nastavenia' });
+  $('#acc').onsubmit = (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const iban = String(fd.get('iban')).replace(/\s/g, '').toUpperCase();
+    if (!ibanOk(iban)) return toast('IBAN nie je platný, skontrolujte ho.', true);
+    act(() => api.saveSettings({ iban, account_name: String(fd.get('account_name')).trim() }), 'Účet klubu uložený');
+  };
 }
 
 function viewCodes() {
@@ -556,6 +586,7 @@ function render() {
     case 'prehlad': return admin ? viewOverview() : viewGroups();
     case 'nastavenia': return admin ? viewSettings() : viewGroups();
     case 'kody': return admin ? viewCodes() : viewGroups();
+    case 'ucet': return admin ? viewAccount() : viewGroups();
     case 'clenovia': return admin ? viewMembersAdmin(false) : viewGroups();
     case 'vedenie': return admin ? viewMembersAdmin(true) : viewGroups();
     case 'clen-edit': return viewMemberEdit(arg);

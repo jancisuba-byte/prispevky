@@ -1,4 +1,5 @@
 // Ukážkový režim: vymyslené dáta uložené iba v tomto prehliadači (localStorage).
+import { CONFIG } from './config.js';
 const KEY = 'acsn-prispevky-demo-v8';
 export const mode = 'demo';
 
@@ -86,6 +87,7 @@ export async function load(year) {
   const ids = new Set(members.map((m) => m.id));
   return structuredClone({
     me: u, groups: db.groups, members,
+    settings: db.settings || { iban: CONFIG.IBAN, account_name: CONFIG.CLUB_NAME },
     marks: db.marks.filter((s) => s.year === year && ids.has(s.member_id)),
     payments: db.payments.filter((p) => p.year === year && ids.has(p.member_id)),
   });
@@ -109,6 +111,10 @@ export async function setAnnualPaid(member_id, year, paid) {
     log('payments', 'DELETE', { member_id, year, month: 0, amount: m.annual_amount ?? g.annual_fee });
   }
   persist();
+}
+export async function saveSettings(st) {
+  if (me().role !== 'admin') throw new Error('Iba správca.');
+  db.settings = { iban: st.iban, account_name: st.account_name }; log('club_settings', 'UPDATE', db.settings); persist();
 }
 export async function addPayments(rows) {
   if (me().role !== 'admin') throw new Error('Úhrady zapisuje iba správca.');

@@ -37,7 +37,7 @@ function toast(msg, bad = false) {
 async function act(fn, okMsg) {
   try { await fn(); if (okMsg) toast(okMsg); await reload(); } catch (e) { toast(e.message || String(e), true); }
 }
-async function reload() { if (!(await api.session())) return; S.data = await api.load(S.year); render(); }
+async function reload() { if (!(await api.session())) return; const d = await api.load(S.year); if (!(await api.session())) return; S.data = d; render(); }
 
 // ---------- navigácia ----------
 // Nepoužívame location.hash: v niektorých zobrazeniach (napr. náhľad v Claude) odkazy s # nefungujú.

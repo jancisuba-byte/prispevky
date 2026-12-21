@@ -3,7 +3,7 @@ import puppeteer from 'puppeteer-core';
 const b = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
 const p = await b.newPage(); await p.setViewport({ width: 390, height: 844 });
 const errs = []; p.on('pageerror', (e) => errs.push(e.message));
-await p.goto(new URL('../docs/ukazka.html', import.meta.url).href);
+await p.goto(new URL('../docs/ukazka.html', import.meta.url).href + '?klub=ac-stavbar-nitra');
 const w = (t = 300) => new Promise((r) => setTimeout(r, t));
 const txt = async () => (await p.$eval('main', (e) => e.innerText)).replace(/\n+/g, ' | ');
 await w(); await p.evaluate(() => localStorage.clear()); await p.reload(); await w();

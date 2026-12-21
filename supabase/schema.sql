@@ -9,6 +9,7 @@ create table public.groups (
   monthly_fee numeric(8,2),          -- null = skupina platí iba ročne
   annual_fee numeric(8,2) not null,
   login_email text unique,           -- prihlasovací účet skupiny; heslo účtu = kód skupiny
+  is_staff boolean not null default false, -- skupina Vedenie/tréneri (nie atléti)
   sort int default 0
 );
 
@@ -237,6 +238,7 @@ insert into public.groups (name, trainer_name, age_label, monthly_fee, annual_fe
   ('Janko T.', 'Janko T.', '12+ r.', null, 300, 'janko@prispevky.acstavbar.sk', 7),
   ('Atléti', null, null, null, 300, 'atleti@prispevky.acstavbar.sk', 8),
   ('Vedenie/tréneri', null, null, null, 300, 'vedenie@prispevky.acstavbar.sk', 9);
+update public.groups set is_staff = true where login_email = 'vedenie@prispevky.acstavbar.sk';
 
 -- Potom v Authentication -> Users -> Add user vytvorte 10 účtov (zaškrtnúť Auto Confirm):
 -- spravca@prispevky.acstavbar.sk a 9 e-mailov skupín vyššie. Heslo = počiatočný kód (aspoň 6 číslic).

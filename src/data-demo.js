@@ -1,11 +1,11 @@
 // Ukážkový režim: vymyslené dáta uložené iba v tomto prehliadači (localStorage).
-const KEY = 'acsn-prispevky-demo-v7';
+const KEY = 'acsn-prispevky-demo-v8';
 export const mode = 'demo';
 
 const GROUPS = [
   ['Gabika', '4–6 r.', 40, 400], ['Sofia', '7–10 r.', 40, 400], ['Lucia', '11–12 r.', 40, 400],
   ['Maroš', '12+ r.', 40, 400], ['Silvia', '12+ r.', null, 300], ['Zuzana', '12+ r.', null, 300], ['Janko T.', '12+ r.', null, 300], ['Atléti', '', null, 300], ['Vedenie/tréneri', '', null, 300],
-].map(([name, age_label, monthly_fee, annual_fee], i) => ({ id: i + 1, name, trainer_name: name, age_label, monthly_fee, annual_fee, sort: i + 1 }));
+].map(([name, age_label, monthly_fee, annual_fee], i) => ({ id: i + 1, name, trainer_name: name, age_label, monthly_fee, annual_fee, sort: i + 1, is_staff: name === 'Vedenie/tréneri' }));
 
 function seed() {
   const y = new Date().getFullYear(), cm = new Date().getMonth() + 1;

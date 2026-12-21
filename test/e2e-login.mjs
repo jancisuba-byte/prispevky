@@ -63,5 +63,17 @@ const opts = await p.$$eval('.pick-group button', (b) => b.map((x) => x.innerTex
 console.log('skupiny na úvode:', opts.join(', '));
 await p.click(`[data-i="${opts.indexOf('Prípravka')}"]`); await w(); await p.type('#code', '424242'); await p.click('#cf .primary'); await w();
 console.log('nová skupina:', await p.$eval('.ghead', (e) => e.innerText.replace(/\n/g, ' ')).catch(() => 'ZLYHALO'));
+// záložky Atléti a Vedenie/Tréneri
+await p.click('#out'); await w();
+await p.click('.adm'); await w(); await p.type('#code', '000000'); await p.click('#cf .primary'); await w();
+const tab = async (t) => { for (const l of await p.$$('.atabs a')) if ((await l.evaluate((e) => e.innerText)) === t) { await l.click(); await w(); return; } };
+await tab('Atléti');
+const atl = await p.$$eval('.list .card .muted', (x) => x.map((e) => e.innerText));
+console.log('Atléti:', atl.length, 'z toho vedenie:', atl.filter((t) => t.startsWith('Vedenie')).length);
+await tab('Vedenie/Tréneri');
+console.log('Vedenie:', await p.$$eval('.list .card .name', (x) => x.map((e) => e.innerText).join(', ')));
+await p.click('a[href="#/clen-edit/new-staff"]'); await w();
+console.log('skupiny vo formulári vedenia:', await p.$$eval('select[name=group_id] option', (o) => o.map((x) => x.textContent).join(', ')));
+await shot('l6');
 console.log('CHYBY', errs);
 await b.close();

@@ -16,6 +16,7 @@ const memberName = (m) => `${m.first_name} ${m.last_name}`;
 const marksOf = (mid) => new Map(S.data.marks.filter((s) => s.member_id === mid).map((s) => [s.month, s.sick]));
 const paysOf = (mid) => S.data.payments.filter((p) => p.member_id === mid);
 const chargesOf = (m) => chargesFor(m, groupOf(m), S.year, marksOf(m.id), paysOf(m.id));
+const isStaff = (g) => !!g?.is_staff; // skupina Vedenie/tréneri
 const myGroups = () => S.data.groups.filter((g) => isAdmin() || S.data.me.groupIds.includes(g.id));
 const activeMembers = () => S.data.members.filter((m) => chargesOf(m).length);
 
@@ -43,7 +44,7 @@ document.addEventListener('click', (e) => {
 
 // ---------- rámec ----------
 function shell(title, body, { back } = {}) {
-  const adminTabs = [['skupiny', 'Skupiny'], ['prehlad', 'Prehľad'], ['clenovia', 'Deti'], ['nastavenia', 'Nastavenia']];
+  const adminTabs = [['skupiny', 'Skupiny'], ['prehlad', 'Prehľad'], ['clenovia', 'Atléti'], ['vedenie', 'Vedenie/Tréneri'], ['nastavenia', 'Nastavenia']];
   const top = S.route.split('/')[0];
   app().innerHTML = `
     <header class="top">
@@ -87,7 +88,7 @@ function viewGroups() {
   const fee = canMonthly(g) ? `${eur(g.monthly_fee)}/mes. alebo ${eur(g.annual_fee)}/rok` : `iba ročne ${eur(g.annual_fee)}`;
   const head = `${gs}<div class="ghead"><div><b>${esc(g.name)}</b> · ${esc(g.age_label || '')}</div><div class="muted">${fee} · ${members.length} detí</div></div>`;
 
-  const addBtn = '<div class="btns"><a class="btn primary" href="#/clen-edit/new">+ Pridať dieťa</a></div>';
+  const addBtn = `<div class="btns"><a class="btn primary" href="#/clen-edit/${isStaff(g) ? 'new-staff' : 'new'}">${isStaff(g) ? '+ Pridať trénera / člena vedenia' : '+ Pridať atléta'}</a></div>`;
   const yearBox = (m) => {
     const c = chargesOf(m);
     const on = planFor(m, g, S.year) === 'annual' && c[0]?.paid;
@@ -276,35 +277,42 @@ function viewCodes() {
 }
 
 // ---------- Admin: deti ----------
-function viewMembersAdmin() {
+function viewMembersAdmin(staff = false) {
   const q = S.q.toLowerCase();
-  const list = S.data.members.filter((m) => !q || memberName(m).toLowerCase().includes(q)).sort((a, b) => a.last_name.localeCompare(b.last_name, 'sk'));
-  shell('Deti', `
-    <a class="btn primary" href="#/clen-edit/new">+ Nové dieťa</a>
+  const list = S.data.members
+    .filter((m) => isStaff(groupOf(m)) === staff)
+    .filter((m) => !q || memberName(m).toLowerCase().includes(q))
+    .sort((a, b) => a.last_name.localeCompare(b.last_name, 'sk'));
+  const title = staff ? 'Vedenie/Tréneri' : 'Atléti';
+  shell(title, `
+    <a class="btn primary" href="#/clen-edit/${staff ? 'new-staff' : 'new'}">${staff ? '+ Nový tréner / člen vedenia' : '+ Nový atlét'}</a>
     <input class="search" id="q" placeholder="Hľadať" value="${esc(S.q)}">
     <ul class="list">${list.map((m) => `<li class="card link"><a href="#/clen-edit/${m.id}"><span class="name">${esc(memberName(m))}</span>
-      <span class="muted">${esc(groupOf(m)?.name || 'bez skupiny')}${m.left_on ? ` · ukončil ${esc(m.left_on)}` : ''}</span></a></li>`).join('')}</ul>`, { back: 'nastavenia' });
+      <span class="muted">${esc(groupOf(m)?.name || 'bez skupiny')}${m.left_on ? ` · ukončil ${esc(m.left_on)}` : ''}</span></a></li>`).join('') || '<li class="empty">Zatiaľ nikto.</li>'}</ul>`);
   const qi = $('#q');
-  qi.oninput = () => { S.q = qi.value; const pos = qi.selectionStart; viewMembersAdmin(); const n = $('#q'); n.focus(); n.setSelectionRange(pos, pos); };
+  qi.oninput = () => { S.q = qi.value; const pos = qi.selectionStart; viewMembersAdmin(staff); const n = $('#q'); n.focus(); n.setSelectionRange(pos, pos); };
 }
 
 function viewMemberEdit(idStr) {
-  const isNew = idStr === 'new';
+  const isNew = idStr === 'new' || idStr === 'new-staff';
   const admin = isAdmin();
-  if (!admin && !isNew) return viewGroups(); // tréner môže iba pridať nové dieťa
-  const groups = myGroups();
-  const back = admin ? 'clenovia' : 'skupiny';
-  const m = isNew ? { first_name: '', last_name: '', birth_year: '', group_id: S.groupId || groups[0]?.id, parent_name: '', phone: '', email: '', joined_on: today(), left_on: '', plan: 'monthly', plans: {}, annual_amount: '', note: '' }
-    : S.data.members.find((x) => x.id === Number(idStr));
-  if (!m) return shell('Dieťa', '<p class="empty">Nenašlo sa.</p>', { back });
+  if (!admin && !isNew) return viewGroups(); // tréner môže iba pridať nového člena
+  const existing = isNew ? null : S.data.members.find((x) => x.id === Number(idStr));
+  const staff = isNew ? idStr === 'new-staff' : isStaff(existing && groupOf(existing));
+  const groups = myGroups().filter((g) => !isNew || isStaff(g) === staff);
+  const back = admin ? (staff ? 'vedenie' : 'clenovia') : 'skupiny';
+  const preferred = groups.some((g) => g.id === S.groupId) ? S.groupId : groups[0]?.id;
+  const m = isNew ? { first_name: '', last_name: '', birth_year: '', group_id: preferred, parent_name: '', phone: '', email: '', joined_on: today(), left_on: '', plan: 'monthly', plans: {}, annual_amount: '', note: '' }
+    : existing;
+  if (!m) return shell('Člen', '<p class="empty">Nenašlo sa.</p>', { back });
   const plans = m.plans || {};
   const curPlan = plans[S.year] || m.plan || 'monthly';
-  shell(isNew ? 'Nové dieťa' : 'Upraviť', `
+  shell(isNew ? (staff ? 'Nový tréner / člen vedenia' : 'Nový atlét') : 'Upraviť', `
     <form id="f" class="form">
       <label>Meno <input name="first_name" required value="${esc(m.first_name)}"></label>
       <label>Priezvisko <input name="last_name" required value="${esc(m.last_name)}"></label>
       <label>Rok narodenia <input name="birth_year" type="number" min="1940" max="2030" value="${esc(m.birth_year)}"></label>
-      <label>Skupina <select name="group_id">${groups.map((g) => `<option value="${g.id}" ${g.id === m.group_id ? 'selected' : ''}>${esc(g.name)} (${esc(g.age_label || '')})</option>`).join('')}</select></label>
+      <label>Skupina <select name="group_id">${groups.map((g) => `<option value="${g.id}" ${g.id === m.group_id ? 'selected' : ''}>${esc(g.name)}${g.age_label ? ` (${esc(g.age_label)})` : ''}</option>`).join('')}</select></label>
       ${isNew ? '' : `<label>Rodič <input name="parent_name" value="${esc(m.parent_name || '')}"></label>
       <label>Telefón <input name="phone" type="tel" value="${esc(m.phone || '')}"></label>
       <label>E-mail <input name="email" type="email" value="${esc(m.email || '')}"></label>
@@ -433,7 +441,8 @@ function render() {
     case 'prehlad': return admin ? viewOverview() : viewGroups();
     case 'nastavenia': return admin ? viewSettings() : viewGroups();
     case 'kody': return admin ? viewCodes() : viewGroups();
-    case 'clenovia': return admin ? viewMembersAdmin() : viewGroups();
+    case 'clenovia': return admin ? viewMembersAdmin(false) : viewGroups();
+    case 'vedenie': return admin ? viewMembersAdmin(true) : viewGroups();
     case 'clen-edit': return viewMemberEdit(arg);
     case 'skupiny-nastavenie': return admin ? viewGroupSettings() : viewGroups();
     case 'historia': return admin ? viewAudit() : viewGroups();

@@ -79,7 +79,12 @@ function chipClass(c) {
   if (c.due) return 'owe';
   return 'future';
 }
-const payState = (c) => (c.paid ? '✓ zaplatené' : c.paidAmount ? `zapl. ${eur(c.paidAmount)}` : c.due ? 'nezaplatené' : '');
+// ako bolo zaplatené: hotovosť (tréner) / účet (správca, výpis)
+const howPaid = (m, month) => {
+  const ms = new Set(paysOf(m.id).filter((p) => p.month === month).map((p) => p.method));
+  return [ms.has('cash') && 'hotovosť', ms.has('transfer') && 'účet'].filter(Boolean).join(' + ');
+};
+const payState = (c, m) => (c.paid ? `✓ ${howPaid(m, c.month) || 'zaplatené'}` : c.paidAmount ? `zapl. ${eur(c.paidAmount)} ${howPaid(m, c.month)}` : c.due ? 'nezaplatené' : '');
 
 // ---------- Skupina: tabuľka deti × mesiace ----------
 function viewGroups() {
@@ -105,7 +110,7 @@ function viewGroups() {
   if (!canMonthly(g)) {
     shell('Skupiny', `${head}
       <table class="tbl"><tr><th>Meno</th><th>Zaplatené</th><th>Ročne ${S.year}</th></tr>
-      ${members.map((m) => { const c = chargesOf(m)[0]; return `<tr><td><a href="#/clen/${m.id}">${esc(memberName(m))}</a></td><td>${yearBox(m)}</td><td class="st ${chipClass(c)}">${eur(c.amount)} – ${c.paid ? 'zaplatené' : c.paidAmount ? `zaplatené ${eur(c.paidAmount)}` : 'nezaplatené'}</td></tr>`; }).join('') || '<tr><td colspan="3">V skupine nie sú deti.</td></tr>'}
+      ${members.map((m) => { const c = chargesOf(m)[0]; return `<tr><td><a href="#/clen/${m.id}">${esc(memberName(m))}</a></td><td>${yearBox(m)}</td><td class="st ${chipClass(c)}">${eur(c.amount)} – ${c.paid ? `zaplatené (${howPaid(m, c.month)})` : c.paidAmount ? `zaplatené ${eur(c.paidAmount)} (${howPaid(m, c.month)})` : 'nezaplatené'}</td></tr>`; }).join('') || '<tr><td colspan="3">V skupine nie sú deti.</td></tr>'}
       </table>
       ${addBtn}`);
     bindGroupTabs(); bindYear();
@@ -119,7 +124,7 @@ function viewGroups() {
     const ch = chargesOf(m);
     if (planFor(m, g, S.year) === 'annual') {
       const c = ch[0];
-      return `<tr>${nameCell(m)}<td colspan="12" class="annual ${chipClass(c)}"><span>${c.paid ? '✓ ' : ''}platí ročne ${eur(c.amount)} – ${c.paid ? 'zaplatené' : c.paidAmount ? `zaplatené ${eur(c.paidAmount)}` : 'nezaplatené'}</span></td></tr>`;
+      return `<tr>${nameCell(m)}<td colspan="12" class="annual ${chipClass(c)}"><span>${c.paid ? '✓ ' : ''}platí ročne ${eur(c.amount)} – ${c.paid ? `zaplatené (${howPaid(m, c.month)})` : c.paidAmount ? `zaplatené ${eur(c.paidAmount)} (${howPaid(m, c.month)})` : 'nezaplatené'}</span></td></tr>`;
     }
     const tds = MONTHS.map((_, i) => {
       const c = ch.find((x) => x.month === i + 1);
@@ -128,7 +133,7 @@ function viewGroups() {
       return `<td class="cell ${chipClass(c)} ${c.marked ? '' : 'unmarked'}">
         <button class="f full ${full ? 'on' : ''}" data-mark="${m.id}:${c.month}:${full ? 'x' : 0}" aria-pressed="${full}" aria-label="${esc(m.first_name)} ${MONTHS[i]}: chodil ${eur(g.monthly_fee)}">${Number(g.monthly_fee)} €</button>
         <button class="f sick ${sick ? 'on' : ''}" data-mark="${m.id}:${c.month}:${sick ? 'x' : 1}" aria-pressed="${sick}" aria-label="${esc(m.first_name)} ${MONTHS[i]}: chýbal ${eur(CONFIG.SICK_FEE)}">${CONFIG.SICK_FEE} €</button>
-        <span class="ps">${payState(c)}</span></td>`;
+        <span class="ps">${payState(c, m)}</span></td>`;
     }).join('');
     return `<tr>${nameCell(m)}${tds}</tr>`;
   }).join('');
@@ -178,7 +183,7 @@ function viewMember(id) {
       ${isAdmin() ? `<a class="btn" href="#/clen-edit/${m.id}">Upraviť</a>` : ''}
     </section>
     <h3>Príspevky ${S.year} · dlh ${eur(sumDebt(ch))}</h3>
-    <div class="chips">${ch.map((c) => `<span class="chip ${chipClass(c)}" title="${esc(c.label)}">${c.month === ANNUAL ? `Rok ${eur(c.amount)}` : `${MONTHS[c.month - 1]} ${eur(c.amount)}`}</span>`).join('') || '<span class="muted">V tomto roku nebol členom.</span>'}</div>
+    <div class="chips">${ch.map((c) => `<span class="chip ${chipClass(c)}" title="${esc(c.label)}">${c.month === ANNUAL ? `Rok ${eur(c.amount)}` : `${MONTHS[c.month - 1]} ${eur(c.amount)}`}${c.paidAmount ? `<small>${howPaid(m, c.month)}</small>` : ''}</span>`).join('') || '<span class="muted">V tomto roku nebol členom.</span>'}</div>
     ${isAdmin() && unpaid.length ? `
       <h3>Zapísať úhradu</h3>
       <form id="pick"><ul class="picks">${unpaid.map((c, i) => `<li><label><input type="checkbox" value="${i}" ${c.due ? 'checked' : ''}>

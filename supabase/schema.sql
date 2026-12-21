@@ -129,7 +129,7 @@ create trigger audit_groups after insert or update or delete on public.groups fo
 
 -- Štvorček „zaplatené na celý rok“: tréner (svojim deťom) alebo správca.
 -- Zapne ročnú platbu na daný rok a zapíše ročnú úhradu; vypnutie ju zmaže a vráti mesačnú platbu.
-create function public.set_annual_paid(mid bigint, yr int, paid boolean) returns void language plpgsql security definer set search_path = public as $$
+create or replace function public.set_annual_paid(mid bigint, yr int, paid boolean) returns void language plpgsql security definer set search_path = public as $$
 declare m members%rowtype; g groups%rowtype;
 begin
   if not (is_admin() or my_member(mid)) then raise exception 'Nemáte právo.'; end if;
@@ -139,7 +139,7 @@ begin
   if paid then
     update members set plans = plans || jsonb_build_object(yr::text, 'annual') where id = mid;
     insert into payments (member_id, year, month, amount, method, note)
-    values (mid, yr, 0, coalesce(m.annual_amount, g.annual_fee), 'transfer', 'ročne – odklikol tréner/správca');
+    values (mid, yr, 0, coalesce(m.annual_amount, g.annual_fee), case when is_admin() then 'transfer' else 'cash' end, case when is_admin() then 'ročne – správca' else 'hotovosť – tréner' end);
   elsif g.monthly_fee is not null then
     update members set plans = plans || jsonb_build_object(yr::text, 'monthly') where id = mid;
   end if;

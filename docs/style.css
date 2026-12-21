@@ -102,7 +102,7 @@ h3 { margin:18px 2px 8px; font-size:16px; }
 .grid .f.full.on { background:var(--blue); border-color:var(--blue); color:#fff; }
 .grid .f.sick.on { background:var(--part); border-color:var(--part); color:#fff; }
 .grid td.unmarked.owe .f { border-color:#f3b8b3; }
-.grid .ps { display:block; font-size:11px; line-height:1.2; min-height:13px; }
+.grid .ps { display:block; font-size:10px; letter-spacing:-.2px; white-space:nowrap; line-height:1.2; min-height:13px; }
 .grid td.paid .ps { color:var(--ok); } .grid td.owe .ps { color:var(--owe); } .grid td.part .ps { color:var(--part); }
 td.st.paid { color:var(--ok); font-weight:600; } td.st.owe { color:var(--owe); font-weight:600; }
 .form.row { grid-template-columns:1fr 1fr; }
@@ -138,3 +138,4 @@ label.yr:has(input:disabled) { opacity:.45; }
 .chk { display:flex; gap:8px; align-items:center; font-weight:600; }
 .btns.sticky { position:sticky; bottom:0; background:var(--bg, #f4f5f7); padding:8px 0; margin:0; }
 label.file { cursor:pointer; }
+.chip small { display:block; font-size:11px; font-weight:400; }

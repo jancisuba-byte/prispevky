@@ -114,7 +114,7 @@ export async function setAnnualPaid(member_id, year, paid) {
   db.payments = db.payments.filter((p) => !(p.member_id === member_id && p.year === year && p.month === 0));
   if (paid) {
     m.plans = { ...(m.plans || {}), [year]: 'annual' };
-    const row = { id: ++db.seq, member_id, year, month: 0, amount: m.annual_amount ?? g.annual_fee, method: 'transfer', paid_on: new Date().toISOString().slice(0, 10), recorded_by: db.user };
+    const row = { id: ++db.seq, member_id, year, month: 0, amount: m.annual_amount ?? g.annual_fee, method: me().role === 'admin' ? 'transfer' : 'cash', paid_on: new Date().toISOString().slice(0, 10), recorded_by: db.user };
     db.payments.push(row); log('payments', 'INSERT', row);
   } else {
     if (g.monthly_fee) m.plans = { ...(m.plans || {}), [year]: 'monthly' };

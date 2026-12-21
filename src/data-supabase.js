@@ -16,7 +16,7 @@ export async function session() {
 }
 /** Zoznam klubov na úvodnej obrazovke. null = databáza ešte nemá kluby (aktualizácia 7), appka beží ako jeden klub. */
 export async function clubs() {
-  const r = await sb.from('clubs').select('id,name,slug,admin_email').order('name');
+  const r = await sb.from('clubs').select('id,name,slug').order('name');
   return r.error ? null : r.data;
 }
 /** Zoznam na prihlasovacej obrazovke: skupiny klubu (každá má vlastný účet) + správca. */
@@ -26,12 +26,23 @@ export async function loginOptions(club) {
   const groups = ok(await q);
   return [
     ...groups.filter((g) => g.login_email).map((g) => ({ id: g.login_email, label: g.name, sub: g.age_label })),
-    { id: club ? club.admin_email : CONFIG.ADMIN_EMAIL, label: 'Správca klubu', admin: true },
+    { id: club ? await clubLogin(club.slug) : CONFIG.ADMIN_EMAIL, label: 'Správca klubu', admin: true },
   ];
+}
+/** Prihlasovací účet správcu podľa názvu klubu; null = správca sa prihlasuje svojím e-mailom. */
+export async function clubLogin(nameOrSlug) {
+  const r = await sb.rpc('club_login', { p_club: nameOrSlug });
+  return r.error ? null : r.data || null;
 }
 /** Registrácia nového klubu; vráti jeho skratku (slug). */
 export async function registerClub(c) {
-  return ok(await sb.rpc('register_club', { p_name: c.name, p_iban: c.iban, p_account: c.account_name, p_code: c.code }));
+  const free = await sb.rpc('club_name_free', { p_name: c.name });
+  if (free.error) throw new Error('V databáze chýba aktualizácia 8 (registrácia cez e-mail).');
+  if (!free.data) throw new Error('Klub s týmto názvom už existuje.');
+  const r = await sb.auth.signUp({ email: c.email, password: c.code, options: { data: { club_name: c.name }, emailRedirectTo: location.origin + location.pathname } });
+  if (r.error) throw new Error(/already|registered/i.test(r.error.message) ? 'Tento e-mail je už zaregistrovaný.' : /rate limit/i.test(r.error.message) ? 'Príliš veľa e-mailov naraz. Skúste to o hodinu.' : r.error.message);
+  if (r.data.session) await sb.auth.signOut(); // potvrdenie e-mailu je vypnuté – aj tak chceme, aby sa prihlásil
+  return { confirm: true };
 }
 export async function setAdminCode(code) { ok(await sb.rpc('set_admin_code', { code: String(code) })); }
 export async function signIn(email, code) {

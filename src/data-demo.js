@@ -56,34 +56,45 @@ const myMember = (mid) => { const u = me(); const m = db.members.find((x) => x.i
 const myClub = () => db.clubs.find((c) => c.id === me().club_id);
 const slugify = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'klub';
 
-export async function clubs() { return structuredClone(db.clubs.map(({ id, name, slug, admin_email }) => ({ id, name, slug, admin_email }))); }
+export async function clubs() { return structuredClone(db.clubs.filter((c) => c.active !== false).map(({ id, name, slug }) => ({ id, name, slug }))); }
+export async function clubLogin(q) {
+  const n = String(q).trim().toLowerCase();
+  const c = db.clubs.find((x) => x.active !== false && (x.name.toLowerCase() === n || x.slug === n));
+  return c && !c.admin_email.includes('@') ? c.admin_email : null;
+}
+/** Ukážka: potvrdenie e-mailu (v ostrej appke klikne správca na odkaz v e-maile). */
+export async function demoConfirm(email) {
+  const c = db.clubs.find((x) => x.admin_email === email); if (c) c.active = true; persist();
+}
 export async function loginOptions(club) {
   const cid = club ? club.id : 1;
   return [
     ...db.groups.filter((g) => g.club_id === cid).map((g) => ({ id: `g${g.id}`, label: g.name, sub: g.age_label })),
-    { id: club ? club.admin_email : 'admin', label: 'Správca klubu', admin: true },
+    { id: club ? await clubLogin(club.slug) : 'admin', label: 'Správca klubu', admin: true },
   ];
 }
 export async function registerClub(c) {
   if (!String(c.name || '').trim()) throw new Error('Zadajte názov klubu.');
-  if (!/^[0-9]{6,}$/.test(c.code)) throw new Error('Kód správcu musí mať aspoň 6 číslic.');
+  if (String(c.code).length < 6) throw new Error('Heslo musí mať aspoň 6 znakov.');
+  if (db.users.some((u) => u.id === c.email)) throw new Error('Tento e-mail je už zaregistrovaný.');
   if (db.clubs.some((x) => x.name.toLowerCase() === c.name.trim().toLowerCase())) throw new Error('Klub s týmto názvom už existuje.');
   let slug = slugify(c.name), n = 1; const base = slug;
   while (db.clubs.some((x) => x.slug === slug)) slug = `${base}-${++n}`;
   const id = Math.max(...db.clubs.map((x) => x.id)) + 1;
-  db.clubs.push({ id, name: c.name.trim(), slug, iban: (c.iban || '').replace(/\s/g, '').toUpperCase(), account_name: c.account_name || c.name.trim(), admin_email: `admin-${slug}` });
-  db.users.push({ id: `admin-${slug}`, name: 'Správca klubu', role: 'admin', groupIds: [], code: c.code, club_id: id });
-  persist(); return slug;
+  db.clubs.push({ id, name: c.name.trim(), slug, iban: '', account_name: c.name.trim(), admin_email: c.email, active: false });
+  db.users.push({ id: c.email, name: 'Správca klubu', role: 'admin', groupIds: [], code: c.code, club_id: id });
+  persist(); return { confirm: true };
 }
 export async function setAdminCode(code) {
   if (me().role !== 'admin') throw new Error('Iba správca.');
-  if (!/^[0-9]{6,}$/.test(code)) throw new Error('Kód musí mať aspoň 6 číslic.');
+  if (String(code).length < 6) throw new Error('Heslo musí mať aspoň 6 znakov.');
   me().code = String(code); persist();
 }
 export async function session() { return db.user ? me() : null; }
 export async function signIn(userId, code) {
   const u = db.users.find((x) => x.id === userId);
   if (!u || String(code) !== u.code) throw new Error('Nesprávny kód');
+  if (db.clubs.find((c) => c.id === u.club_id)?.active === false) throw new Error('Email not confirmed');
   db.user = userId; persist();
 }
 export async function signOut() { db.user = null; persist(); }

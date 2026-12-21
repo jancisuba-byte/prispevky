@@ -486,10 +486,10 @@ function viewCodes() {
       <b>${esc(g.name)}</b>
       <label>Nový kód <input name="code" inputmode="numeric" pattern="[0-9]{6,}" minlength="6" required autocomplete="off" placeholder="napr. 482913"></label>
       <button class="primary">Nastaviť kód</button></form>`).join('')}
-    ${api.setAdminCode && (S.data.club || api.mode === 'demo') ? `<form class="form card" id="admcode"><b>Kód správcu klubu</b>
-      <label>Nový kód <input name="code" inputmode="numeric" pattern="[0-9]{6,}" minlength="6" required autocomplete="off"></label>
-      <button class="primary">Zmeniť kód správcu</button></form>` : ''}`, { back: 'nastavenia' });
-  if ($('#admcode')) $('#admcode').onsubmit = (e) => { e.preventDefault(); act(() => api.setAdminCode(new FormData(e.target).get('code')), 'Kód správcu zmenený'); };
+    ${api.setAdminCode && (S.data.club || api.mode === 'demo') ? `<form class="form card" id="admcode"><b>Heslo správcu klubu</b>
+      <label>Nové heslo (aspoň 6 znakov) <input name="code" type="password" minlength="6" required autocomplete="new-password"></label>
+      <button class="primary">Zmeniť heslo</button></form>` : ''}`, { back: 'nastavenia' });
+  if ($('#admcode')) $('#admcode').onsubmit = (e) => { e.preventDefault(); act(() => api.setAdminCode(new FormData(e.target).get('code')), 'Heslo zmenené'); };
   app().querySelectorAll('.codef').forEach((form) => (form.onsubmit = (e) => {
     e.preventDefault();
     const code = new FormData(form).get('code');
@@ -720,10 +720,10 @@ function viewLanding(list) {
       <li><span>📊</span>Hneď vidno, kto má zaplatené a kto dlží.</li>
     </ul>
     <form id="adm" class="form card"><b>Prihlásenie klubu</b>
-      <label>Názov klubu <input name="club" required autocomplete="organization" value="${esc(last ? last.name : '')}"></label>
-      <label>Heslo <input name="code" type="password" inputmode="numeric" required autocomplete="current-password"></label>
+      <label>Názov klubu alebo e-mail správcu <input name="club" required autocomplete="username" value="${esc(last ? last.name : '')}"></label>
+      <label>Heslo <input name="code" type="password" required autocomplete="current-password"></label>
       <button class="primary">Prihlásiť sa</button></form>
-    ${api.registerClub ? `<section class="card"><b>Nový klub?</b><p class="muted small">Registrácia je zadarmo a hneď. Stačí názov klubu a heslo.</p>
+    ${api.registerClub ? `<section class="card"><b>Nový klub?</b><p class="muted small">Registrácia je zadarmo. Stačí názov klubu, e-mail a heslo.</p>
       <button id="reg">+ Zaregistrovať klub</button></section>` : ''}
     ${api.mode === 'demo' ? '<div class="demo">Ukážka: klub „AC Stavbár Nitra“, heslo 000000.</div>' : ''}</div></div>`;
   const findClub = (q) => {
@@ -734,26 +734,35 @@ function viewLanding(list) {
   $('#adm').onsubmit = async (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
-    const c = findClub(fd.get('club'));
-    if (!c) return toast('Klub sa nenašiel. Zadajte presný názov klubu.', true);
+    const who = String(fd.get('club')).trim();
+    let email = who.includes('@') ? who.toLowerCase() : null;
+    if (!email) {
+      const c = findClub(who);
+      if (!c) return toast('Klub sa nenašiel. Zadajte presný názov klubu alebo e-mail správcu.', true);
+      email = await api.clubLogin(c.slug);
+      if (!email) return toast('Správca tohto klubu sa prihlasuje svojím e-mailom.', true);
+    }
     try {
-      await api.signIn(c.admin_email, String(fd.get('code')));
-      remember(c.slug); S.loginClub = c.slug; S.groupId = null; S.scroll = null; S.route = 'skupiny';
+      await api.signIn(email, String(fd.get('code')));
+      S.groupId = null; S.scroll = null; S.route = 'skupiny';
       await boot();
-    } catch { toast('Nesprávny názov klubu alebo heslo.', true); }
+      if (S.data?.club) { remember(S.data.club.slug); S.loginClub = S.data.club.slug; }
+    } catch (err) { toast(/confirm/i.test(err.message) ? 'Najprv potvrďte e-mail – kliknite na odkaz, ktorý sme vám poslali.' : 'Nesprávne prihlasovacie údaje.', true); }
   };
 
   if ($('#reg')) $('#reg').onclick = viewRegister;
 }
 function askCode(o, then) {
+  const needEmail = o.admin && !o.id; // správca s vlastným e-mailom
   sheet(`<form id="cf" class="form"><h2>${esc(o.label)}</h2>
-    <label>Kód ${o.admin ? 'správcu' : 'skupiny'} <input id="code" class="code" type="password" inputmode="numeric" autocomplete="current-password" required></label>
+    ${needEmail ? '<label>E-mail správcu <input id="em" type="email" autocomplete="username" required></label>' : ''}
+    <label>${o.admin ? 'Heslo správcu' : 'Kód skupiny'} <input id="code" class="code" type="password" ${o.admin ? '' : 'inputmode="numeric"'} autocomplete="current-password" required></label>
     <div class="btns"><button class="primary">Vstúpiť</button><button type="button" data-close>Zrušiť</button></div></form>`, (d, close) => {
     const inp = $('#code', d); inp.focus();
     $('#cf', d).onsubmit = async (e) => {
       e.preventDefault();
       try {
-        await api.signIn(o.id, inp.value);
+        await api.signIn(needEmail ? $('#em', d).value.trim().toLowerCase() : o.id, inp.value);
         close(); S.groupId = null; S.scroll = null; S.route = then || 'skupiny';
         await boot();
       } catch (err) { inp.value = ''; toast('Nesprávny kód', true); }
@@ -764,25 +773,34 @@ function viewRegister() {
   app().innerHTML = `<div class="login"><h1>Nový klub</h1>
     <form id="rf" class="form card">
       <label>Názov klubu <input name="name" required placeholder="napr. AK Slávia Trnava"></label>
-      <label>Heslo (aspoň 6 číslic) <input name="code" type="password" inputmode="numeric" pattern="[0-9]{6,}" minlength="6" required autocomplete="new-password"></label>
-      <p class="muted small">Heslom sa budete prihlasovať ako správca klubu, zapíšte si ho. IBAN, skupiny a ich kódy doplníte po prihlásení v Nastaveniach.</p>
+      <label>E-mail správcu <input name="email" type="email" required autocomplete="email"></label>
+      <label>Heslo (aspoň 6 znakov) <input name="code" type="password" minlength="6" required autocomplete="new-password"></label>
+      <label>Heslo znova <input name="code2" type="password" minlength="6" required autocomplete="new-password"></label>
+      <p class="muted small">Na e-mail vám príde odkaz na potvrdenie. Klub sa zapne po kliknutí naň. IBAN, skupiny a ich kódy doplníte po prihlásení v Nastaveniach.</p>
       <div class="btns"><button class="primary">Zaregistrovať klub</button><button type="button" id="rback">Späť</button></div>
     </form></div>`;
   $('#rback').onclick = () => viewLogin();
   $('#rf').onsubmit = async (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
-    const c = { name: String(fd.get('name')).trim(), iban: '', account_name: '', code: String(fd.get('code')) };
+    const c = { name: String(fd.get('name')).trim(), email: String(fd.get('email')).trim().toLowerCase(), code: String(fd.get('code')) };
+    if (c.code !== String(fd.get('code2'))) return toast('Heslá sa nezhodujú.', true);
+    const btn = e.target.querySelector('.primary'); btn.disabled = true;
     try {
-      const slug = await api.registerClub(c);
-      remember(slug); S.loginClub = slug;
-      const club = (await api.clubs()).find((x) => x.slug === slug);
-      await api.signIn(club.admin_email, c.code);
-      S.groupId = null; S.route = 'skupiny-nastavenie';
-      toast('Klub je zaregistrovaný. Doplňte IBAN a pridajte skupiny.');
-      await boot();
-    } catch (err) { toast(err.message || String(err), true); }
+      await api.registerClub(c);
+      viewCheckEmail(c);
+    } catch (err) { btn.disabled = false; toast(err.message || String(err), true); }
   };
+}
+function viewCheckEmail(c) {
+  app().innerHTML = `<div class="login"><h1>Skontrolujte e-mail</h1>
+    <section class="card"><p>Na adresu <b>${esc(c.email)}</b> sme poslali odkaz na potvrdenie registrácie klubu <b>${esc(c.name)}</b>.</p>
+    <p>Kliknite na odkaz v e-maile. Potom sa na úvodnej stránke prihláste e-mailom a heslom.</p>
+    <p class="muted small">E-mail nevidíte? Pozrite aj do priečinka Spam alebo Hromadné.</p></section>
+    ${api.demoConfirm ? '<div class="btns col"><button class="primary" id="dconf">Ukážka: potvrdiť e-mail a prihlásiť sa</button></div>' : ''}
+    <div class="btns col"><button id="home2">Na úvodnú stránku</button></div></div>`;
+  $('#home2').onclick = () => viewLogin();
+  if ($('#dconf')) $('#dconf').onclick = async () => { await api.demoConfirm(c.email); await api.signIn(c.email, c.code); S.route = 'skupiny-nastavenie'; toast('Klub je zapnutý. Doplňte IBAN a pridajte skupiny.'); await boot(); };
 }
 
 // ---------- router ----------

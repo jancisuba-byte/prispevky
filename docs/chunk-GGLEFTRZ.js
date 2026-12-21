@@ -1,0 +1,1 @@
+var a={SUPABASE_URL:"https://iwzqgtzguovzwaqgymua.supabase.co",SUPABASE_ANON_KEY:"sb_publishable_QioYr5nEK_9TxJ5N7zyomg_hKForPIK",ADMIN_EMAIL:"spravca@prispevky.acstavbar.sk",CLUB_NAME:"AC Stavb\xE1r Nitra",IBAN:"SK5965000000000020236790",SICK_FEE:30};export{a};

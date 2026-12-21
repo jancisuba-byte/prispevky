@@ -47,8 +47,8 @@ function shell(title, body, { back } = {}) {
   const top = S.route.split('/')[0];
   app().innerHTML = `
     <header class="top">
-      ${back ? `<a class="back" href="#/${back}" aria-label="Späť">‹</a>` : '<span class="logo">AC</span>'}
-      <h1>${esc(title)}</h1>
+      ${back ? `<a class="back" href="#/${back}" aria-label="Späť">‹</a>` : ''}
+      <div class="brand"><b>${esc(CONFIG.CLUB_NAME)}</b><h1>${esc(title)}</h1></div>
       <select id="year" aria-label="Rok">${[S.year - 1, S.year, S.year + 1].map((y) => `<option ${y === S.year ? 'selected' : ''}>${y}</option>`).join('')}</select>
       <button class="logout" id="out">Odhlásiť</button>
     </header>

@@ -236,7 +236,7 @@ insert into public.groups (name, trainer_name, age_label, monthly_fee, annual_fe
   ('Zuzana', 'Zuzana', '12+ r.', null, 300, 'zuzana@prispevky.acstavbar.sk', 6),
   ('Janko T.', 'Janko T.', '12+ r.', null, 300, 'janko@prispevky.acstavbar.sk', 7),
   ('Atléti', null, null, null, 300, 'atleti@prispevky.acstavbar.sk', 8),
-  ('Vedenie', null, null, null, 300, 'vedenie@prispevky.acstavbar.sk', 9);
+  ('Vedenie/tréneri', null, null, null, 300, 'vedenie@prispevky.acstavbar.sk', 9);
 
 -- Potom v Authentication -> Users -> Add user vytvorte 10 účtov (zaškrtnúť Auto Confirm):
 -- spravca@prispevky.acstavbar.sk a 9 e-mailov skupín vyššie. Heslo = počiatočný kód (aspoň 6 číslic).

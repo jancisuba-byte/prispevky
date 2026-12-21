@@ -17,7 +17,7 @@ declare
     ['Zuzana',        'zuzana@prispevky.acstavbar.sk'],
     ['Janko T.',      'janko@prispevky.acstavbar.sk'],
     ['Atléti',        'atleti@prispevky.acstavbar.sk'],
-    ['Vedenie',       'vedenie@prispevky.acstavbar.sk']
+    ['Vedenie/tréneri', 'vedenie@prispevky.acstavbar.sk']
   ];
   i int;
   mail text;

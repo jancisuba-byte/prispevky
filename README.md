@@ -3,7 +3,7 @@
 Mobilná webová aplikácia (PWA) na evidenciu členských príspevkov. Dá sa „nainštalovať“ na plochu telefónu cez prehliadač (Pridať na plochu).
 
 ## Čo vie (1. verzia)
-- 9 skupín. Gabika, Sofia, Lucia, Maroš: 40 €/mesiac alebo 400 €/rok. Silvia, Zuzana, Janko T., Atléti, Vedenie: iba ročne 300 €.
+- 9 skupín. Gabika, Sofia, Lucia, Maroš: 40 €/mesiac alebo 400 €/rok. Silvia, Zuzana, Janko T., Atléti, Vedenie/tréneri: iba ročne 300 €.
 - **Skupina ako tabuľka**: deti pod sebou, mesiace vedľa seba (na mobile 4 mesiace naraz, posúva sa do strán, na počítači celý rok). Tréner pri každom mesiaci zaškrtne **40 €** (chodil normálne) alebo **30 €** (chýbal aspoň 3/4 mesiaca). Pod tým vidí, či je mesiac zaplatený.
 - **Prihlásenie**: na úvodnej obrazovke sa vyberie skupina a zadá jej vlastný kód (aspoň 6 číslic). Tréner tak vidí iba svoju skupinu. Tlačidlo Odhlásiť vráti výber skupín. Tréner môže pridať nové dieťa do svojej skupiny (upraviť a ukončiť ho môže iba správca). Pri mene je štvorček „celý rok“: tréner ním označí, že dieťa má zaplatené na celý kalendárny rok (ročná suma skupiny). Ostatné úhrady zapisuje správca.
 - Správca sa prihlási vlastným kódom a vidí celý klub (záložky Skupiny, Prehľad, Deti, Nastavenia). Kódy skupín mení v Nastaveniach. Pri dieťati označí zaplatené mesiace (na účet alebo hotovosť), maže chybné zápisy, pridáva deti, mení sumy a prideľuje trénerom skupiny.

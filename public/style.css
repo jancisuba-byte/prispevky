@@ -126,3 +126,7 @@ label.yr.on { color:var(--ok); }
 label.yr:has(input:disabled) { opacity:.45; }
 .grid th.nm { width:108px; min-width:108px; max-width:108px; }
 .grid td.annual span { position:sticky; left:118px; display:inline-block; font-weight:600; }
+/* hlavička s celým názvom klubu */
+.top .brand { flex:1; min-width:0; display:grid; line-height:1.15; }
+.top .brand b { font-size:17px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.top .brand h1 { font-size:13px; font-weight:500; opacity:.85; margin:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }

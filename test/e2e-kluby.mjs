@@ -12,7 +12,7 @@ await p.screenshot({ path: '/tmp/shots/k0.png' });
 console.log('úvod:', (await main()).slice(0, 200));
 console.log('vidno AC na úvode?', (await main()).includes('Stavbár'));
 // zlý názov
-await p.type('#find [name=q]', 'Neexistuje'); await p.click('#find button'); await w();
+await p.type('#adm [name=club]', 'Neexistuje'); await p.type('#adm [name=code]', '111111'); await p.click('#adm button'); await w();
 console.log('zlý názov:', await p.$eval('.toast', (e) => e.innerText).catch(() => '-'));
 await w(5200);
 await p.click('#reg'); await w();
@@ -37,7 +37,7 @@ console.log('zlý kód:', await p.$eval('.toast', (e) => e.innerText).catch(() =
 await p.$eval('#adm [name=code]', (e) => (e.value = '')); await p.type('#adm [name=code]', '000000'); await p.click('#adm button'); await w();
 console.log('správca z úvodu:', await p.$eval('.brand b', (e) => e.innerText), (await p.$$eval('.atabs a', (x) => x.length)) > 0);
 await w(5300); await p.click('#out'); await w(); await p.click('#home'); await w();
-await p.type('#find [name=q]', 'ac stavbar nitra'); await p.click('#find button'); await w();
+await p.goto(url + '?klub=ac-stavbar-nitra'); await w();
 console.log('AC prihlásenie:', (await main()).slice(0, 80));
 await p.click('.adm'); await w(); await p.type('#code', '000000'); await p.click('#cf .primary'); await w();
 console.log('AC skupiny:', (await p.$$eval('[data-group]', (x) => x.map((e) => e.innerText))).length, '| hlavička:', await p.$eval('.brand b', (e) => e.innerText));

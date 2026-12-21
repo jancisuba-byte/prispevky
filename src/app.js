@@ -718,13 +718,10 @@ function viewLanding(list) {
       <li>Správca nahrá výpis z účtu a appka platby priradí sama.</li>
       <li>Hneď vidno, kto má zaplatené a kto dlží.</li>
     </ul>
-    <form id="adm" class="form card"><b>Prihlásenie klubu (správca)</b>
+    <form id="adm" class="form card"><b>Prihlásenie klubu</b>
       <label>Názov klubu <input name="club" required autocomplete="organization" value="${esc(last ? last.name : '')}"></label>
       <label>Kód správcu <input name="code" type="password" inputmode="numeric" required autocomplete="current-password"></label>
       <button class="primary">Prihlásiť sa</button></form>
-    <form id="find" class="form card"><b>Som tréner</b>
-      <label>Názov klubu alebo odkaz od správcu <input name="q" required autocomplete="organization"></label>
-      <button>Vybrať skupinu</button></form>
     ${api.registerClub ? `<section class="card"><b>Nový klub?</b><p class="muted small">Registrácia je zadarmo a hneď. Vyplníte názov klubu, IBAN a kód správcu.</p>
       <button id="reg">+ Zaregistrovať klub</button></section>` : ''}
     ${api.mode === 'demo' ? '<div class="demo">Ukážka: klub „AC Stavbár Nitra“, kód správcu 000000.</div>' : ''}</div>`;
@@ -744,12 +741,7 @@ function viewLanding(list) {
       await boot();
     } catch { toast('Nesprávny názov klubu alebo kód.', true); }
   };
-  $('#find').onsubmit = (e) => {
-    e.preventDefault();
-    const c = findClub(new FormData(e.target).get('q'));
-    if (!c) return toast('Klub sa nenašiel. Zadajte presný názov klubu alebo odkaz od správcu.', true);
-    S.loginClub = c.slug; viewLogin();
-  };
+
   if ($('#reg')) $('#reg').onclick = viewRegister;
 }
 function askCode(o, then) {

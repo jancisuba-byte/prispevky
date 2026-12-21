@@ -146,3 +146,11 @@ label.file { cursor:pointer; }
 fieldset { border:1px solid var(--line); border-radius:10px; padding:8px 10px; margin:0; display:grid; gap:8px; }
 legend { font-weight:600; font-size:14px; padding:0 4px; }
 .row2 { display:grid; grid-template-columns:1fr 110px; gap:8px; }
+/* stav platieb v zozname atlétov */
+.pl { margin-top:4px; } .okt { color:var(--ok); }
+.minis { display:flex; gap:3px; margin-top:4px; flex-wrap:wrap; }
+.mini { width:22px; height:22px; border-radius:5px; font-size:11px; font-weight:600; display:inline-flex; align-items:center; justify-content:center; text-transform:uppercase; }
+.mini.paid { background:var(--okbg); color:var(--ok); } .mini.owe { background:var(--owebg); color:var(--owe); }
+.mini.part { background:var(--partbg); color:var(--part); } .mini.future { background:#eef1f4; color:var(--muted); }
+.mini.none { background:transparent; color:#c5ccd4; border:1px dashed var(--line); }
+.pl.owe, .pl .owe { color:var(--owe); }

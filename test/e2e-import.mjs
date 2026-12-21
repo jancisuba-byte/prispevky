@@ -39,7 +39,9 @@ console.log('tréner vidí:', (await p.$eval('section.card', (e) => e.innerText)
 await p.click('#out'); await w();
 await p.click('.adm'); await w(); await p.type('#code', '000000'); await p.click('#cf .primary'); await w();
 for (const l of await p.$$('.atabs a')) if ((await l.evaluate((e) => e.innerText)) === 'Atléti') { await l.click(); await w(); break; }
-for (const a of await p.$$('main a[href^="#/clen-edit/"]')) if ((await a.evaluate((e) => e.innerText)).includes('Nora')) { await a.click(); await w(); break; }
+await p.screenshot({ path: '/tmp/shots/a1.png' });
+for (const a of await p.$$('main a[href^="#/clen/"]')) if ((await a.evaluate((e) => e.innerText)).includes('Nora')) { await a.click(); await w(); break; }
+await p.click('a[href^="#/clen-edit/"]'); await w();
 console.log('správca v úprave RČ:', await p.$eval('[name=birth_number]', (e) => e.value), 'dátum:', await p.$eval('[name=birth_date]', (e) => e.value));
 await p.click('#f .primary'); await w();
 console.log('správca vidí:', (await p.$eval('section.card', (e) => e.innerText)).replace(/\n+/g, ' | ').slice(0, 140));

@@ -488,6 +488,25 @@ function viewCodes() {
 }
 
 // ---------- Admin: deti ----------
+/** Stav platieb v zozname: ročne (zaplatené / nezaplatené) alebo mesačne po mesiacoch. */
+function payLine(m) {
+  const ch = chargesOf(m);
+  if (!ch.length) return `<div class="pl muted small">V roku ${S.year} nebol členom.</div>`;
+  const debt = sumDebt(ch);
+  if (ch[0].month === ANNUAL) {
+    const c = ch[0];
+    return `<div class="pl small ${c.paid ? 'okt' : 'owe'}">${c.paid ? `✓ Zaplatené na celý rok ${S.year} (${howPaid(m, ANNUAL)})` : `Ročne ${eur(c.amount)} – ${c.paidAmount ? `zaplatené ${eur(c.paidAmount)}` : 'nezaplatené'}`}</div>`;
+  }
+  const byMonth = new Map(ch.map((c) => [c.month, c]));
+  const boxes = MONTHS.map((mn, i) => {
+    const c = byMonth.get(i + 1);
+    if (!c) return `<span class="mini none" title="${mn}: nebol členom">${mn[0]}</span>`;
+    const how = c.paidAmount ? howPaid(m, c.month) : '';
+    return `<span class="mini ${chipClass(c)}" title="${mn} ${eur(c.amount)}: ${c.paid ? 'zaplatené' : c.paidAmount ? `zaplatené ${eur(c.paidAmount)}` : 'nezaplatené'}${how ? ` (${how})` : ''}">${mn[0]}</span>`;
+  }).join('');
+  return `<div class="pl small">Platí mesačne${debt ? ` · <span class="owe">dlh ${eur(debt)}</span>` : ' · <span class="okt">bez dlhu</span>'}</div><div class="minis">${boxes}</div>`;
+}
+
 function viewMembersAdmin(staff = false) {
   const q = S.q.toLowerCase();
   const list = S.data.members
@@ -498,8 +517,9 @@ function viewMembersAdmin(staff = false) {
   shell(title, `
     <a class="btn primary" href="#/clen-edit/${staff ? 'new-staff' : 'new'}">${staff ? '+ Nový tréner / člen vedenia' : '+ Nový atlét'}</a>
     <input class="search" id="q" placeholder="Hľadať" value="${esc(S.q)}">
-    <ul class="list">${list.map((m) => `<li class="card link"><a href="#/clen-edit/${m.id}"><span class="name">${esc(memberName(m))}</span>
-      <span class="muted">${esc(groupOf(m)?.name || 'bez skupiny')}${m.left_on ? ` · ukončil ${esc(m.left_on)}` : ''}</span></a></li>`).join('') || '<li class="empty">Zatiaľ nikto.</li>'}</ul>`);
+    <ul class="list">${list.map((m) => `<li class="card link"><a href="#/clen/${m.id}"><span class="name">${esc(memberName(m))}</span>
+      <span class="muted">${esc(groupOf(m)?.name || 'bez skupiny')}${m.left_on ? ` · ukončil ${esc(m.left_on)}` : ''}</span>
+      ${payLine(m)}</a></li>`).join('') || '<li class="empty">Zatiaľ nikto.</li>'}</ul>`);
   const qi = $('#q');
   qi.oninput = () => { S.q = qi.value; const pos = qi.selectionStart; viewMembersAdmin(staff); const n = $('#q'); n.focus(); n.setSelectionRange(pos, pos); };
 }

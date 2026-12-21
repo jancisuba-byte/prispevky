@@ -157,3 +157,6 @@ legend { font-weight:600; font-size:14px; padding:0 4px; }
 .badge { display:inline-block; padding:2px 8px; border-radius:999px; font-weight:600; background:#eef1f4; }
 .badge.okt { background:var(--okbg); color:var(--ok); } .badge.owe { background:var(--owebg); color:var(--owe); }
 .seg.pf { display:flex; gap:6px; flex-wrap:wrap; margin:8px 0; } .seg.pf button { padding:6px 10px; font-size:14px; }
+.login .clubname { font-weight:700; font-size:18px; margin:4px 0; }
+button.link { background:none; border:0; color:var(--blue); text-decoration:underline; padding:4px; }
+#clink { width:100%; font-size:13px; }

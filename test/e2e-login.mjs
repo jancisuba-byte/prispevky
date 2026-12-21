@@ -51,7 +51,7 @@ await p.click('[data-i="4"]'); await w(); await p.type('#code', '123456'); await
 const box = await p.$('[data-yr]:not(:checked)'); await box.click(); await w();
 console.log('Silvia:', (await p.$eval('table.tbl', (t) => t.innerText)).replace(/\s+/g, ' '));
 // správca pridá skupinu
-await p.click('#out'); await w();
+await w(2700); await p.click('#out'); await w();
 await p.click('.adm'); await w(); await p.type('#code', '000000'); await p.click('#cf .primary'); await w();
 for (const l of await p.$$('.atabs a')) if ((await l.evaluate((e) => e.innerText)) === 'Nastavenia') { await l.click(); await w(); break; }
 await p.click('a[href="#/skupiny-nastavenie"]'); await w();

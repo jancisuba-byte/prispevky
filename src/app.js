@@ -17,6 +17,7 @@ const isAdmin = () => S.data?.me?.role === 'admin';
 const groupOf = (m) => S.data.groups.find((g) => g.id === m.group_id);
 const memberName = (m) => `${m.first_name} ${m.last_name}`;
 const club = () => S.data?.settings || { iban: CONFIG.IBAN, account_name: CONFIG.CLUB_NAME };
+const clubName = () => S.data?.club?.name || CONFIG.CLUB_NAME;
 const fmtIban = (v) => String(v || '').replace(/\s/g, '').replace(/(.{4})/g, '$1 ').trim();
 const payNote = (m) => `${memberName(m)}${m.birth_year ? ' ' + m.birth_year : ''}`; // čo píšu rodičia do poznámky k platbe
 const marksOf = (mid) => new Map(S.data.marks.filter((s) => s.member_id === mid).map((s) => [s.month, s.sick]));
@@ -36,7 +37,7 @@ function toast(msg, bad = false) {
 async function act(fn, okMsg) {
   try { await fn(); if (okMsg) toast(okMsg); await reload(); } catch (e) { toast(e.message || String(e), true); }
 }
-async function reload() { S.data = await api.load(S.year); render(); }
+async function reload() { if (!(await api.session())) return; S.data = await api.load(S.year); render(); }
 
 // ---------- navigácia ----------
 // Nepoužívame location.hash: v niektorých zobrazeniach (napr. náhľad v Claude) odkazy s # nefungujú.
@@ -55,7 +56,7 @@ function shell(title, body, { back } = {}) {
   app().innerHTML = `
     <header class="top">
       ${back ? `<a class="back" href="#/${back}" aria-label="Späť">‹</a>` : ''}
-      <div class="brand"><b>${esc(CONFIG.CLUB_NAME)}</b><h1>${esc(title)}</h1></div>
+      <div class="brand"><b>${esc(clubName())}</b><h1>${esc(title)}</h1></div>
       <select id="year" aria-label="Rok">${[S.year - 1, S.year, S.year + 1].map((y) => `<option ${y === S.year ? 'selected' : ''}>${y}</option>`).join('')}</select>
       <button class="logout" id="out">Odhlásiť</button>
     </header>
@@ -437,11 +438,11 @@ function viewSettings() {
   shell('Nastavenia', `
     <ul class="list menu">
       <li><a href="#/skupiny-nastavenie">Skupiny a výška príspevkov</a></li>
-      <li><a href="#/ucet">🏦 Účet klubu (IBAN)</a></li>
+      <li><a href="#/ucet">🏦 Klub a účet (názov, IBAN, odkaz)</a></li>
       <li><a href="#/kody">Kódy skupín</a></li>
       <li><a href="#/historia">História zmien</a></li></ul>
     ${api.mode === 'demo' ? '<div class="btns"><button class="danger" id="reset">Obnoviť ukážkové dáta</button></div>' : ''}
-    <p class="muted small">Príspevky ${CONFIG.CLUB_NAME}, platby na účet ${esc(fmtIban(club().iban))}. Chýbal aspoň 3/4 mesiaca = ${eur(CONFIG.SICK_FEE)}, iba pri mesačnej platbe. Nový atlét počas roka platí mesačne.</p>`);
+    <p class="muted small">Príspevky ${esc(clubName())}, platby na účet ${esc(fmtIban(club().iban))}. Chýbal aspoň 3/4 mesiaca = ${eur(CONFIG.SICK_FEE)}, iba pri mesačnej platbe. Nový atlét počas roka platí mesačne.</p>`);
   const r = $('#reset');
   if (r) r.onclick = async () => { api.resetDemo(); await api.signIn('admin', '000000'); S.data = await api.load(S.year); go('skupiny'); toast('Ukážka obnovená'); };
 }
@@ -456,20 +457,24 @@ function ibanOk(v) {
 }
 function viewAccount() {
   const c = club();
-  shell('Účet klubu', `
+  const link = S.data.club ? `${location.origin}${location.pathname}?klub=${encodeURIComponent(S.data.club.slug)}` : '';
+  shell('Klub a účet', `
     <form id="acc" class="card form">
+      ${S.data.club ? `<label>Názov klubu <input name="name" required value="${esc(S.data.club.name)}"></label>` : ''}
       <label>IBAN <input name="iban" value="${esc(fmtIban(c.iban))}" autocomplete="off" inputmode="text" required></label>
       <label>Názov účtu <input name="account_name" value="${esc(c.account_name || '')}" placeholder="napr. AC Stavbár Nitra"></label>
       <p class="muted small">Zobrazí sa pri každom atlétovi spolu s textom do poznámky k platbe, aby ho tréneri mohli poslať rodičom.</p>
       <div class="btns"><button class="primary">Uložiť</button></div>
     </form>
+    ${link ? `<section class="card"><b>Odkaz na váš klub</b><p class="muted small">Pošlite ho trénerom. Otvorí rovno skupiny vášho klubu.</p><input id="clink" readonly value="${esc(link)}"><div class="btns"><button id="ccopy">Kopírovať odkaz</button></div></section>` : ''}
     ${c.missing ? '<p class="small owe">V databáze ešte nie je spustená aktualizácia 4 (účet klubu), zatiaľ sa používa pôvodný IBAN.</p>' : ''}`, { back: 'nastavenia' });
+  if ($('#ccopy')) $('#ccopy').onclick = async () => { try { await navigator.clipboard.writeText(link); toast('Odkaz skopírovaný'); } catch { $('#clink').select(); } };
   $('#acc').onsubmit = (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
     const iban = String(fd.get('iban')).replace(/\s/g, '').toUpperCase();
     if (!ibanOk(iban)) return toast('IBAN nie je platný, skontrolujte ho.', true);
-    act(() => api.saveSettings({ iban, account_name: String(fd.get('account_name')).trim() }), 'Účet klubu uložený');
+    act(() => api.saveSettings({ club: !!S.data.club, name: String(fd.get('name') || '').trim(), iban, account_name: String(fd.get('account_name')).trim() }), 'Uložené');
   };
 }
 
@@ -479,7 +484,11 @@ function viewCodes() {
     ${S.data.groups.map((g) => `<form class="form card codef" data-g="${g.id}">
       <b>${esc(g.name)}</b>
       <label>Nový kód <input name="code" inputmode="numeric" pattern="[0-9]{6,}" minlength="6" required autocomplete="off" placeholder="napr. 482913"></label>
-      <button class="primary">Nastaviť kód</button></form>`).join('')}`, { back: 'nastavenia' });
+      <button class="primary">Nastaviť kód</button></form>`).join('')}
+    ${api.setAdminCode && (S.data.club || api.mode === 'demo') ? `<form class="form card" id="admcode"><b>Kód správcu klubu</b>
+      <label>Nový kód <input name="code" inputmode="numeric" pattern="[0-9]{6,}" minlength="6" required autocomplete="off"></label>
+      <button class="primary">Zmeniť kód správcu</button></form>` : ''}`, { back: 'nastavenia' });
+  if ($('#admcode')) $('#admcode').onsubmit = (e) => { e.preventDefault(); act(() => api.setAdminCode(new FormData(e.target).get('code')), 'Kód správcu zmenený'); };
   app().querySelectorAll('.codef').forEach((form) => (form.onsubmit = (e) => {
     e.preventDefault();
     const code = new FormData(form).get('code');
@@ -659,34 +668,103 @@ async function viewAudit() {
 }
 
 // ---------- prihlásenie: výber skupiny + kód ----------
+// ---------- Prihlásenie: klub -> skupina -> kód ----------
+const CLUB_KEY = 'prispevky-klub';
+function chosenSlug() {
+  const q = new URLSearchParams(location.search).get('klub');
+  if (q) { try { localStorage.setItem(CLUB_KEY, q); } catch { /* */ } return q; }
+  try { return localStorage.getItem(CLUB_KEY); } catch { return null; }
+}
+function forgetClub() {
+  try { localStorage.removeItem(CLUB_KEY); } catch { /* */ }
+  if (new URLSearchParams(location.search).has('klub')) history.replaceState(null, '', location.pathname);
+}
 async function viewLogin() {
   app().innerHTML = '<p class="empty">Načítavam…</p>';
-  let options = [];
-  try { options = await api.loginOptions(); } catch (e) { app().innerHTML = `<p class="empty">Nepodarilo sa načítať skupiny: ${esc(e.message)}</p>`; return; }
-  app().innerHTML = `<div class="login"><div class="logo big">AC</div><h1>Členské príspevky</h1><p>${CONFIG.CLUB_NAME}</p>
+  let list = null, club = null, options = [];
+  try {
+    list = api.clubs ? await api.clubs() : null;
+    if (list) {
+      const slug = chosenSlug();
+      club = list.find((c) => c.slug === slug) || (list.length === 1 ? list[0] : null);
+      if (!club) return viewClubPick(list);
+    }
+    options = await api.loginOptions(club);
+  } catch (e) { app().innerHTML = `<p class="empty">Nepodarilo sa načítať skupiny: ${esc(e.message)}</p>`; return; }
+  const name = club ? club.name : CONFIG.CLUB_NAME;
+  app().innerHTML = `<div class="login"><h1>Členské príspevky</h1><p class="clubname">${esc(name)}</p>
+    ${list ? '<button class="link" id="chg">Iný klub / registrácia nového klubu</button>' : ''}
     ${api.mode === 'demo' ? '<div class="demo">Ukážka: kód každej skupiny je 123456, správcu 000000.</div>' : ''}
     <p class="muted">Vyberte svoju skupinu</p>
-    <div class="pick-group">${options.map((o, i) => `<button data-i="${i}" class="${o.admin ? 'adm' : ''}"><b>${esc(o.label)}</b>${o.sub ? `<small>${esc(o.sub)}</small>` : ''}</button>`).join('')}</div></div>`;
-  app().querySelectorAll('[data-i]').forEach((b) => (b.onclick = () => {
-    const o = options[Number(b.dataset.i)];
-    sheet(`<form id="cf" class="form"><h2>${esc(o.label)}</h2>
-      <label>Kód ${o.admin ? 'správcu' : 'skupiny'} <input id="code" class="code" type="password" inputmode="numeric" autocomplete="current-password" required></label>
-      <div class="btns"><button class="primary">Vstúpiť</button><button type="button" data-close>Zrušiť</button></div></form>`, (d, close) => {
-      const inp = $('#code', d); inp.focus();
-      $('#cf', d).onsubmit = async (e) => {
-        e.preventDefault();
-        try {
-          await api.signIn(o.id, inp.value);
-          close(); S.groupId = null; S.scroll = null; S.route = 'skupiny';
-          await boot();
-        } catch (err) { inp.value = ''; toast('Nesprávny kód', true); }
-      };
-    });
-  }));
+    <div class="pick-group">${options.map((o, i) => `<button data-i="${i}" class="${o.admin ? 'adm' : ''}"><b>${esc(o.label)}</b>${o.sub ? `<small>${esc(o.sub)}</small>` : ''}</button>`).join('')}</div>
+    ${options.length === 1 ? '<p class="muted small">Klub zatiaľ nemá skupiny. Správca ich pridá v Nastaveniach.</p>' : ''}</div>`;
+  if ($('#chg')) $('#chg').onclick = () => { forgetClub(); viewClubPick(list); };
+  app().querySelectorAll('[data-i]').forEach((b) => (b.onclick = () => askCode(options[Number(b.dataset.i)])));
+}
+function askCode(o, then) {
+  sheet(`<form id="cf" class="form"><h2>${esc(o.label)}</h2>
+    <label>Kód ${o.admin ? 'správcu' : 'skupiny'} <input id="code" class="code" type="password" inputmode="numeric" autocomplete="current-password" required></label>
+    <div class="btns"><button class="primary">Vstúpiť</button><button type="button" data-close>Zrušiť</button></div></form>`, (d, close) => {
+    const inp = $('#code', d); inp.focus();
+    $('#cf', d).onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        await api.signIn(o.id, inp.value);
+        close(); S.groupId = null; S.scroll = null; S.route = then || 'skupiny';
+        await boot();
+      } catch (err) { inp.value = ''; toast('Nesprávny kód', true); }
+    };
+  });
+}
+function viewClubPick(list) {
+  const draw = (q = '') => {
+    const nq = norm(q);
+    const found = list.filter((c) => !nq || norm(c.name).includes(nq));
+    $('#clubs').innerHTML = found.map((c) => `<button data-slug="${esc(c.slug)}"><b>${esc(c.name)}</b></button>`).join('') || '<p class="muted">Klub sa nenašiel.</p>';
+    app().querySelectorAll('[data-slug]').forEach((b) => (b.onclick = () => { try { localStorage.setItem(CLUB_KEY, b.dataset.slug); } catch { /* */ } viewLogin(); }));
+  };
+  app().innerHTML = `<div class="login"><h1>Členské príspevky</h1><p>Evidencia príspevkov pre športové kluby</p>
+    <p class="muted">Vyberte svoj klub</p>
+    ${list.length > 6 ? '<input class="search" id="cq" placeholder="Hľadať klub">' : ''}
+    <div class="pick-group" id="clubs"></div>
+    ${api.registerClub ? '<div class="btns col"><button class="primary" id="reg">+ Zaregistrovať nový klub</button></div>' : ''}</div>`;
+  draw();
+  if ($('#cq')) $('#cq').oninput = (e) => draw(e.target.value);
+  if ($('#reg')) $('#reg').onclick = viewRegister;
+}
+function viewRegister() {
+  app().innerHTML = `<div class="login"><h1>Nový klub</h1>
+    <form id="rf" class="form card">
+      <label>Názov klubu <input name="name" required placeholder="napr. AK Slávia Trnava"></label>
+      <label>IBAN klubu <input name="iban" placeholder="SK.. .... .... .... .... ...." autocomplete="off"></label>
+      <label>Názov účtu <input name="account_name" placeholder="nepovinné, inak názov klubu"></label>
+      <label>Kód správcu (aspoň 6 číslic) <input name="code" type="password" inputmode="numeric" pattern="[0-9]{6,}" minlength="6" required autocomplete="new-password"></label>
+      <label>Kód správcu znova <input name="code2" type="password" inputmode="numeric" required autocomplete="new-password"></label>
+      <p class="muted small">Kódom sa budete prihlasovať ako správca klubu. Zapíšte si ho. Skupiny a ich kódy pridáte po prihlásení v Nastaveniach.</p>
+      <div class="btns"><button class="primary">Zaregistrovať klub</button><button type="button" id="rback">Späť</button></div>
+    </form></div>`;
+  $('#rback').onclick = () => viewLogin();
+  $('#rf').onsubmit = async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const c = { name: String(fd.get('name')).trim(), iban: String(fd.get('iban')).replace(/\s/g, '').toUpperCase(), account_name: String(fd.get('account_name')).trim(), code: String(fd.get('code')) };
+    if (c.code !== String(fd.get('code2'))) return toast('Kódy sa nezhodujú.', true);
+    if (c.iban && !ibanOk(c.iban)) return toast('IBAN nie je platný, skontrolujte ho.', true);
+    try {
+      const slug = await api.registerClub(c);
+      try { localStorage.setItem(CLUB_KEY, slug); } catch { /* */ }
+      const club = (await api.clubs()).find((x) => x.slug === slug);
+      await api.signIn(club.admin_email, c.code);
+      S.groupId = null; S.route = 'skupiny-nastavenie';
+      toast('Klub je zaregistrovaný. Pridajte skupiny.');
+      await boot();
+    } catch (err) { toast(err.message || String(err), true); }
+  };
 }
 
 // ---------- router ----------
 function render() {
+  if (!S.data) return; // medzitým odhlásený
   const [route, arg] = S.route.split('/');
   const admin = isAdmin();
   switch (route) {

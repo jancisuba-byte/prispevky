@@ -14,14 +14,26 @@ export async function session() {
   const { data } = await sb.auth.getSession();
   return data.session ? data.session.user : null;
 }
-/** Zoznam na prihlasovacej obrazovke: skupiny (každá má vlastný účet) + správca. */
-export async function loginOptions() {
-  const groups = ok(await sb.from('groups').select('name,age_label,login_email').order('sort'));
+/** Zoznam klubov na úvodnej obrazovke. null = databáza ešte nemá kluby (aktualizácia 7), appka beží ako jeden klub. */
+export async function clubs() {
+  const r = await sb.from('clubs').select('id,name,slug,admin_email').order('name');
+  return r.error ? null : r.data;
+}
+/** Zoznam na prihlasovacej obrazovke: skupiny klubu (každá má vlastný účet) + správca. */
+export async function loginOptions(club) {
+  let q = sb.from('groups').select('name,age_label,login_email').order('sort');
+  if (club) q = q.eq('club_id', club.id);
+  const groups = ok(await q);
   return [
     ...groups.filter((g) => g.login_email).map((g) => ({ id: g.login_email, label: g.name, sub: g.age_label })),
-    { id: CONFIG.ADMIN_EMAIL, label: 'Správca klubu', admin: true },
+    { id: club ? club.admin_email : CONFIG.ADMIN_EMAIL, label: 'Správca klubu', admin: true },
   ];
 }
+/** Registrácia nového klubu; vráti jeho skratku (slug). */
+export async function registerClub(c) {
+  return ok(await sb.rpc('register_club', { p_name: c.name, p_iban: c.iban, p_account: c.account_name, p_code: c.code }));
+}
+export async function setAdminCode(code) { ok(await sb.rpc('set_admin_code', { code: String(code) })); }
 export async function signIn(email, code) {
   ok(await sb.auth.signInWithPassword({ email, password: String(code) }));
 }
@@ -43,15 +55,20 @@ export async function load(year) {
     sb.from('month_marks').select('member_id,year,month,sick').eq('year', year).then(ok),
     sb.from('payments').select('*').eq('year', year).then(ok),
   ]);
-  // účet klubu; kým nie je spustená aktualizácia 4, platí IBAN z config.js
-  const st = await sb.from('club_settings').select('iban,account_name').eq('id', 1).maybeSingle();
-  const settings = st.data || { iban: CONFIG.IBAN, account_name: CONFIG.CLUB_NAME, missing: true };
+  // klub a jeho účet; bez aktualizácie 7 sa berie spoločný účet (aktualizácia 4) alebo config.js
+  const cl = await sb.from('clubs').select('*').eq('id', profile.club_id ?? -1).maybeSingle();
+  let club = cl.data, settings;
+  if (club) settings = { iban: club.iban, account_name: club.account_name };
+  else {
+    const st = await sb.from('club_settings').select('iban,account_name').eq('id', 1).maybeSingle();
+    settings = st.data || { iban: CONFIG.IBAN, account_name: CONFIG.CLUB_NAME, missing: true };
+  }
   // rodné čísla – databáza ich vráti iba správcovi
   const pr = profile.role === 'admin' ? await sb.from('member_private').select('member_id,birth_number') : { data: [] };
   const privateData = Object.fromEntries((pr.data || []).map((x) => [x.member_id, x.birth_number]));
   return {
     me: { ...profile, groupIds: tg.map((t) => t.group_id) },
-    groups, members, marks, payments, settings, private: privateData,
+    groups, members, marks, payments, settings, private: privateData, club,
   };
 }
 
@@ -64,6 +81,7 @@ export async function setAnnualPaid(member_id, year, paid) {
   ok(await sb.rpc('set_annual_paid', { mid: member_id, yr: year, paid }));
 }
 export async function saveSettings(s) {
+  if (s.club) return ok(await sb.rpc('save_club', { p_name: s.name, p_iban: s.iban, p_account: s.account_name }));
   const r = await sb.from('club_settings').update({ iban: s.iban, account_name: s.account_name, updated_at: new Date().toISOString() }).eq('id', 1).select();
   if (r.error) throw new Error(/club_settings/.test(r.error.message) ? 'V databáze chýba aktualizácia 4 (účet klubu). Spustite ju v Supabase SQL Editore.' : r.error.message);
   if (!r.data?.length) throw new Error('Uložiť môže iba správca (alebo chýba aktualizácia 4 v databáze).');

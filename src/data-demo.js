@@ -1,12 +1,12 @@
 // Ukážkový režim: vymyslené dáta uložené iba v tomto prehliadači (localStorage).
 import { CONFIG } from './config.js';
-const KEY = 'acsn-prispevky-demo-v9';
+const KEY = 'acsn-prispevky-demo-v10';
 export const mode = 'demo';
 
 const GROUPS = [
   ['Gabika', '4–6 r.', 40, 400], ['Sofia', '7–10 r.', 40, 400], ['Lucia', '11–12 r.', 40, 400],
   ['Maroš', '12+ r.', 40, 400], ['Silvia', '12+ r.', null, 300], ['Zuzana', '12+ r.', null, 300], ['Janko T.', '12+ r.', null, 300], ['Atléti', '', null, 300], ['Vedenie/tréneri', '', null, 300],
-].map(([name, age_label, monthly_fee, annual_fee], i) => ({ id: i + 1, name, trainer_name: name, age_label, monthly_fee, annual_fee, sort: i + 1, is_staff: name === 'Vedenie/tréneri' }));
+].map(([name, age_label, monthly_fee, annual_fee], i) => ({ id: i + 1, name, trainer_name: name, age_label, monthly_fee, annual_fee, sort: i + 1, is_staff: name === 'Vedenie/tréneri', club_id: 1 }));
 
 function seed() {
   const y = new Date().getFullYear(), cm = new Date().getMonth() + 1;
@@ -39,10 +39,11 @@ function seed() {
     }
   });
   const users = [
-    { id: 'admin', name: 'Správca klubu', role: 'admin', groupIds: [], code: '000000' },
-    ...GROUPS.map((g) => ({ id: `g${g.id}`, name: g.name, role: 'trainer', groupIds: [g.id], code: '123456' })),
+    { id: 'admin', name: 'Správca klubu', role: 'admin', groupIds: [], code: '000000', club_id: 1 },
+    ...GROUPS.map((g) => ({ id: `g${g.id}`, name: g.name, role: 'trainer', groupIds: [g.id], code: '123456', club_id: 1 })),
   ];
-  return { groups: GROUPS, members, marks, payments, users, audit: [], user: null, seq: 1000 };
+  const clubs = [{ id: 1, name: CONFIG.CLUB_NAME, slug: 'ac-stavbar-nitra', iban: CONFIG.IBAN, account_name: CONFIG.CLUB_NAME, admin_email: 'admin' }];
+  return { clubs, groups: GROUPS, members, marks, payments, users, audit: [], user: null, seq: 1000 };
 }
 
 let db; try { db = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { db = null; }
@@ -50,13 +51,34 @@ db = db || seed();
 const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { /* bez úložiska ostane ukážka iba v pamäti */ } };
 const log = (table_name, action, new_row) => { db.audit.unshift({ id: ++db.seq, at: new Date().toISOString(), user_id: db.user, table_name, action, new_row }); db.audit = db.audit.slice(0, 200); };
 const me = () => db.users.find((u) => u.id === db.user);
-const myMember = (mid) => { const u = me(); const m = db.members.find((x) => x.id === mid); return u.role === 'admin' || (m && u.groupIds.includes(m.group_id)); };
+const clubOfGroup = (gid) => db.groups.find((g) => g.id === gid)?.club_id;
+const myMember = (mid) => { const u = me(); const m = db.members.find((x) => x.id === mid); return !!m && (u.role === 'admin' ? clubOfGroup(m.group_id) === u.club_id : u.groupIds.includes(m.group_id)); };
+const myClub = () => db.clubs.find((c) => c.id === me().club_id);
+const slugify = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'klub';
 
-export async function loginOptions() {
+export async function clubs() { return structuredClone(db.clubs.map(({ id, name, slug, admin_email }) => ({ id, name, slug, admin_email }))); }
+export async function loginOptions(club) {
+  const cid = club ? club.id : 1;
   return [
-    ...db.groups.map((g) => ({ id: `g${g.id}`, label: g.name, sub: g.age_label })),
-    { id: 'admin', label: 'Správca klubu', admin: true },
+    ...db.groups.filter((g) => g.club_id === cid).map((g) => ({ id: `g${g.id}`, label: g.name, sub: g.age_label })),
+    { id: club ? club.admin_email : 'admin', label: 'Správca klubu', admin: true },
   ];
+}
+export async function registerClub(c) {
+  if (!String(c.name || '').trim()) throw new Error('Zadajte názov klubu.');
+  if (!/^[0-9]{6,}$/.test(c.code)) throw new Error('Kód správcu musí mať aspoň 6 číslic.');
+  if (db.clubs.some((x) => x.name.toLowerCase() === c.name.trim().toLowerCase())) throw new Error('Klub s týmto názvom už existuje.');
+  let slug = slugify(c.name), n = 1; const base = slug;
+  while (db.clubs.some((x) => x.slug === slug)) slug = `${base}-${++n}`;
+  const id = Math.max(...db.clubs.map((x) => x.id)) + 1;
+  db.clubs.push({ id, name: c.name.trim(), slug, iban: (c.iban || '').replace(/\s/g, '').toUpperCase(), account_name: c.account_name || c.name.trim(), admin_email: `admin-${slug}` });
+  db.users.push({ id: `admin-${slug}`, name: 'Správca klubu', role: 'admin', groupIds: [], code: c.code, club_id: id });
+  persist(); return slug;
+}
+export async function setAdminCode(code) {
+  if (me().role !== 'admin') throw new Error('Iba správca.');
+  if (!/^[0-9]{6,}$/.test(code)) throw new Error('Kód musí mať aspoň 6 číslic.');
+  me().code = String(code); persist();
 }
 export async function session() { return db.user ? me() : null; }
 export async function signIn(userId, code) {
@@ -70,12 +92,12 @@ export async function createGroup(g) {
   if (!g.name) throw new Error('Zadajte názov skupiny.');
   if (!/^[0-9]{6,}$/.test(g.code)) throw new Error('Kód musí mať aspoň 6 číslic.');
   const id = Math.max(...db.groups.map((x) => x.id)) + 1;
-  db.groups.push({ id, name: g.name, trainer_name: g.name, age_label: g.age_label, monthly_fee: g.monthly_fee, annual_fee: g.annual_fee, sort: id });
-  db.users.push({ id: `g${id}`, name: g.name, role: 'trainer', groupIds: [id], code: g.code });
+  db.groups.push({ id, name: g.name, trainer_name: g.name, age_label: g.age_label, monthly_fee: g.monthly_fee, annual_fee: g.annual_fee, sort: id, club_id: me().club_id });
+  db.users.push({ id: `g${id}`, name: g.name, role: 'trainer', groupIds: [id], code: g.code, club_id: me().club_id });
   log('groups', 'INSERT', { name: g.name }); persist(); return id;
 }
 export async function setGroupCode(groupId, code) {
-  if (me().role !== 'admin') throw new Error('Iba správca.');
+  if (me().role !== 'admin' || clubOfGroup(groupId) !== me().club_id) throw new Error('Iba správca.');
   if (!/^[0-9]{6,}$/.test(code)) throw new Error('Kód musí mať aspoň 6 číslic.');
   db.users.find((u) => u.id === `g${groupId}`).code = code; persist();
 }
@@ -83,11 +105,14 @@ export function resetDemo() { db = seed(); persist(); }
 
 export async function load(year) {
   const u = me();
-  const members = db.members.filter((m) => u.role === 'admin' || u.groupIds.includes(m.group_id));
+  const groups = db.groups.filter((g) => g.club_id === u.club_id);
+  const gids = new Set(groups.map((g) => g.id));
+  const members = db.members.filter((m) => (u.role === 'admin' ? gids.has(m.group_id) : u.groupIds.includes(m.group_id)));
   const ids = new Set(members.map((m) => m.id));
+  const club = myClub();
   return structuredClone({
-    me: u, groups: db.groups, members,
-    settings: db.settings || { iban: CONFIG.IBAN, account_name: CONFIG.CLUB_NAME },
+    me: u, groups, members, club,
+    settings: { iban: club.iban, account_name: club.account_name },
     private: u.role === 'admin' ? (db.private || {}) : {},
     marks: db.marks.filter((s) => s.year === year && ids.has(s.member_id)),
     payments: db.payments.filter((p) => p.year === year && ids.has(p.member_id)),
@@ -125,7 +150,7 @@ export async function setAnnualPaid(member_id, year, paid) {
 }
 export async function saveSettings(st) {
   if (me().role !== 'admin') throw new Error('Iba správca.');
-  db.settings = { iban: st.iban, account_name: st.account_name }; log('club_settings', 'UPDATE', db.settings); persist();
+  const c = myClub(); Object.assign(c, { name: st.name || c.name, iban: st.iban, account_name: st.account_name }); log('clubs', 'UPDATE', c); persist();
 }
 export async function addPayments(rows) {
   if (me().role !== 'admin') throw new Error('Úhrady zapisuje iba správca.');

@@ -71,6 +71,7 @@ async function save(table, row) {
   return ok(await sb.from(table).insert(strip(row)).select().single());
 }
 export const saveMember = (m) => save('members', m);
+export async function addMembers(rows) { ok(await sb.from('members').insert(rows)); }
 export const saveGroup = (g) => save('groups', g);
 
 export async function auditLog() {

@@ -1,7 +1,8 @@
 // Členské príspevky – AC Stavbár Nitra. Jednoduchá PWA bez frameworku.
 import { CONFIG } from './config.js';
 import { MONTHS, ANNUAL, chargesFor, sumDebt, planFor, canMonthly, canAnnual, joinedMidYear, eur } from './fees.js';
-import { readText, parseStatement, matchMembers, allocate } from './statement.js';
+import { readText, parseStatement, matchMembers, allocate, norm } from './statement.js';
+import { readTable, parseRoster } from './roster.js';
 
 let api; // dátová vrstva (demo alebo supabase)
 const S = { data: null, year: new Date().getFullYear(), groupId: null, q: '', scroll: null, route: 'skupiny' };
@@ -95,9 +96,9 @@ function viewGroups() {
   const members = activeMembers().filter((m) => m.group_id === g.id).sort((a, b) => a.last_name.localeCompare(b.last_name, 'sk') || a.first_name.localeCompare(b.first_name, 'sk'));
   const gs = groups.length > 1 ? `<div class="seg">${groups.map((x) => `<button data-group="${x.id}" class="${x.id === g.id ? 'on' : ''}">${esc(x.name)}</button>`).join('')}</div>` : '';
   const fee = canMonthly(g) ? `${eur(g.monthly_fee)}/mes. alebo ${eur(g.annual_fee)}/rok` : `iba ročne ${eur(g.annual_fee)}`;
-  const head = `${gs}<div class="ghead"><div><b>${esc(g.name)}</b> · ${esc(g.age_label || '')}</div><div class="muted">${fee} · ${members.length} detí</div></div>`;
+  const head = `${gs}<div class="ghead"><div><b>${esc(g.name)}</b> · ${esc(g.age_label || '')}</div><div class="muted">${fee} · ${members.length} ${isStaff(g) ? "členov" : "detí"}</div></div>`;
 
-  const addBtn = `<div class="btns"><a class="btn primary" href="#/clen-edit/${isStaff(g) ? 'new-staff' : 'new'}">${isStaff(g) ? '+ Pridať trénera / člena vedenia' : '+ Pridať atléta'}</a></div>`;
+  const addBtn = `<div class="btns"><a class="btn primary" href="#/clen-edit/${isStaff(g) ? 'new-staff' : 'new'}">${isStaff(g) ? '+ Pridať trénera / člena vedenia' : '+ Pridať atléta'}</a><a class="btn" href="#/import/${g.id}">${isStaff(g) ? '📄 Nahrať vedúcich / trénerov z Excelu' : '📄 Nahrať atlétov z Excelu'}</a></div>`;
   const yearBox = (m) => {
     const c = chargesOf(m);
     const on = planFor(m, g, S.year) === 'annual' && c[0]?.paid;
@@ -244,6 +245,63 @@ function viewOverview() {
     <ul class="list">${debtors.map(({ m, d }) => `<li class="card link"><a href="#/clen/${m.id}"><span class="name">${esc(memberName(m))}</span><span class="debt owe">${eur(d)}</span><div class="muted">${esc(groupOf(m)?.name)}</div></a></li>`).join('') || '<li class="empty">Nikto nedlhuje.</li>'}</ul>
     <div class="btns"><a class="btn primary" href="#/vypis">Nahrať výpis z účtu</a><button id="csv">Stiahnuť úhrady (CSV pre hospodárku)</button></div>`);
   $('#csv').onclick = exportCsv;
+}
+
+// ---------- Nahratie zoznamu z Excelu ----------
+function viewImport(gidStr) {
+  const g = S.data.groups.find((x) => x.id === Number(gidStr));
+  if (!g || !myGroups().some((x) => x.id === g.id)) return viewGroups();
+  const who = isStaff(g) ? 'vedúcich / trénerov' : 'atlétov';
+  const st = S.imp && S.imp.gid === g.id ? S.imp : null;
+  if (!st) {
+    shell(`Nahrať ${who}`, `
+      <section class="card">
+        <p>Skupina <b>${esc(g.name)}</b>. Vyberte súbor z Excelu (<b>.xlsx</b>) alebo <b>.csv</b>.</p>
+        <p class="muted">V prvom riadku majú byť nadpisy stĺpcov: <b>Meno</b>, <b>Priezvisko</b>, <b>Rok narodenia</b>. Môžu byť aj stĺpce Rodič, Telefón, E-mail. Stĺpec „Meno a priezvisko“ v jednom tiež funguje.</p>
+        <table class="tbl small"><tr><th>Meno</th><th>Priezvisko</th><th>Rok narodenia</th></tr><tr><td>Ema</td><td>Nováková</td><td>2019</td></tr><tr><td>Samuel</td><td>Kráľ</td><td>2020</td></tr></table>
+        <label class="btn primary file">Vybrať súbor<input type="file" id="rfile" accept=".xlsx,.csv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" hidden></label>
+      </section>`, { back: 'skupiny' });
+    $('#rfile').onchange = async (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      try {
+        const list = parseRoster(await readTable(f));
+        if (!list.length) throw new Error('V súbore sa nenašli žiadne mená.');
+        const key = (m) => `${norm(m.first_name)}|${norm(m.last_name)}`;
+        const have = new Map(S.data.members.filter((m) => !m.left_on).map((m) => [key(m), m]));
+        S.imp = { gid: g.id, name: f.name, joined: today(), rows: list.map((r) => {
+          const dup = have.get(key(r));
+          const same = dup && (!r.birth_year || !dup.birth_year || Number(dup.birth_year) === r.birth_year);
+          return { ...r, dup: same ? groupOf(dup)?.name || '?' : '', on: !same && !!r.first_name && !!r.last_name };
+        }) };
+        render();
+      } catch (err) { toast(err.message || String(err), true); }
+    };
+    return;
+  }
+  const n = st.rows.filter((r) => r.on).length;
+  shell(`Nahrať ${who}`, `
+    <p class="muted">${esc(st.name)} · skupina <b>${esc(g.name)}</b> · nájdených ${st.rows.length}</p>
+    <table class="tbl imp"><tr><th></th><th>Meno</th><th>Rok nar.</th><th></th></tr>
+    ${st.rows.map((r, i) => `<tr class="${r.on ? '' : 'off'}"><td><input type="checkbox" data-ri="${i}" ${r.on ? 'checked' : ''} ${r.first_name && r.last_name ? '' : 'disabled'}></td>
+      <td>${esc(r.first_name)} <b>${esc(r.last_name)}</b>${r.parent_name || r.phone ? `<div class="muted small">${esc(r.parent_name)} ${esc(r.phone)}</div>` : ''}</td>
+      <td>${r.birth_year ?? '<span class="owe">—</span>'}</td>
+      <td class="small">${r.dup ? `<span class="owe">už je v appke (${esc(r.dup)})</span>` : !r.first_name || !r.last_name ? '<span class="owe">chýba meno alebo priezvisko</span>' : ''}</td></tr>`).join('')}
+    </table>
+    <form class="card form" id="impf">
+      <label>Členmi od <input type="date" name="joined" value="${esc(st.joined)}"></label>
+      <p class="muted small">Od tohto dňa sa im rátajú príspevky. Pri doterajších členoch nechajte dnešný dátum, aby nemali dlh za minulé mesiace.</p>
+    </form>
+    <div class="btns sticky"><button class="primary" id="impgo" ${n ? '' : 'disabled'}>Pridať označených (${n})</button><button id="impnew">Iný súbor</button></div>`, { back: 'skupiny' });
+  app().querySelectorAll('[data-ri]').forEach((c) => (c.onchange = () => { st.rows[Number(c.dataset.ri)].on = c.checked; st.joined = $('#impf [name=joined]').value || today(); render(); }));
+  $('#impnew').onclick = () => { S.imp = null; render(); };
+  $('#impgo').onclick = () => {
+    const joined_on = $('#impf [name=joined]').value || today();
+    const rows = st.rows.filter((r) => r.on).map((r) => ({
+      first_name: r.first_name, last_name: r.last_name, birth_year: r.birth_year, group_id: g.id,
+      parent_name: r.parent_name || null, phone: r.phone || null, email: r.email || null, joined_on,
+    }));
+    act(async () => { await api.addMembers(rows); S.imp = null; S.groupId = g.id; S.route = 'skupiny'; }, `Pridaných: ${rows.length}`);
+  };
 }
 
 // ---------- Výpis z účtu (správca) ----------
@@ -597,6 +655,7 @@ function render() {
     case 'skupiny-nastavenie': return admin ? viewGroupSettings() : viewGroups();
     case 'historia': return admin ? viewAudit() : viewGroups();
     case 'vypis': return admin ? viewStatement() : viewGroups();
+    case 'import': return viewImport(arg);
     default: return viewGroups();
   }
 }

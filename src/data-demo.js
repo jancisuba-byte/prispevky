@@ -150,5 +150,11 @@ export async function saveMember(m) {
   }
   return save('members', m);
 }
+export async function addMembers(rows) {
+  const u = me();
+  if (u.role !== 'admin' && rows.some((r) => !u.groupIds.includes(r.group_id))) throw new Error('Tréner môže pridať deti iba do svojej skupiny.');
+  for (const r of rows) { const n = { plans: {}, plan: 'monthly', left_on: null, annual_amount: null, note: '', ...r, id: ++db.seq }; db.members.push(n); log('members', 'INSERT', n); }
+  persist();
+}
 export const saveGroup = async (g) => save('groups', g);
 export async function auditLog() { return structuredClone(db.audit.slice(0, 100)); }

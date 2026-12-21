@@ -30,7 +30,7 @@ function hash(s) { let h = 5381; for (const c of s) h = ((h * 33) ^ c.charCodeAt
 const withRef = (e) => ({ ...e, ref: 'vypis:' + (e.bankRef || hash([e.date, e.amount, e.note, e.payer].join('|'))) });
 
 // ---------- CSV ----------
-function splitCsv(text, sep) {
+export function splitCsv(text, sep) {
   const rows = []; let row = [], cur = '', q = false;
   for (let i = 0; i < text.length; i++) {
     const c = text[i];

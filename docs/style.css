@@ -139,3 +139,7 @@ label.yr:has(input:disabled) { opacity:.45; }
 .btns.sticky { position:sticky; bottom:0; background:var(--bg, #f4f5f7); padding:8px 0; margin:0; }
 label.file { cursor:pointer; }
 .chip small { display:block; font-size:11px; font-weight:400; }
+/* nahratie z Excelu */
+.tbl.imp tr.off td { opacity:.5; }
+.tbl.imp td { vertical-align:top; }
+.tbl.small { font-size:13px; margin:8px 0; }

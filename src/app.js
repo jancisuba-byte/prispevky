@@ -3,6 +3,7 @@ import { CONFIG } from './config.js';
 import { MONTHS, ANNUAL, chargesFor, sumDebt, planFor, canMonthly, canAnnual, joinedMidYear, eur } from './fees.js';
 import { readText, parseStatement, matchMembers, allocate, norm } from './statement.js';
 import { readTable, parseRoster, checkBirthNumber } from './roster.js';
+import sportovci from '../public/sportovci.svg'; // pozadie úvodnej stránky (vlastné siluety)
 
 let api; // dátová vrstva (demo alebo supabase)
 const S = { loginClub: null, data: null, year: new Date().getFullYear(), groupId: null, q: '', scroll: null, route: 'skupiny' };
@@ -710,13 +711,13 @@ async function viewLogin() {
 /** Úvodná stránka appky: nezobrazuje zoznam klubov. */
 function viewLanding(list) {
   const last = list.find((c) => c.slug === remembered());
-  app().innerHTML = `<div class="landing">
-    <h1>Členské príspevky</h1>
-    <p class="lead">Jednoduchá evidencia členských príspevkov pre športové kluby.</p>
+  app().innerHTML = `<div class="landing-bg" style="background-image:url(data:image/svg+xml;base64,${sportovci}), linear-gradient(160deg, #0b5cab 0%, #083f78 100%)"><div class="landing">
+    <header class="hero"><div class="hero-ico">🏃</div><h1>Členské príspevky</h1>
+    <p class="lead">Jednoduchá evidencia členských príspevkov pre športové kluby.</p></header>
     <ul class="feat">
-      <li>Tréner v mobile odklikne, kto zaplatil v hotovosti.</li>
-      <li>Správca nahrá výpis z účtu a appka platby priradí sama.</li>
-      <li>Hneď vidno, kto má zaplatené a kto dlží.</li>
+      <li><span>✅</span>Tréner v mobile odklikne, kto zaplatil v hotovosti.</li>
+      <li><span>🏦</span>Správca nahrá výpis z účtu a appka platby priradí sama.</li>
+      <li><span>📊</span>Hneď vidno, kto má zaplatené a kto dlží.</li>
     </ul>
     <form id="adm" class="form card"><b>Prihlásenie klubu</b>
       <label>Názov klubu <input name="club" required autocomplete="organization" value="${esc(last ? last.name : '')}"></label>
@@ -724,7 +725,7 @@ function viewLanding(list) {
       <button class="primary">Prihlásiť sa</button></form>
     ${api.registerClub ? `<section class="card"><b>Nový klub?</b><p class="muted small">Registrácia je zadarmo a hneď. Stačí názov klubu a heslo.</p>
       <button id="reg">+ Zaregistrovať klub</button></section>` : ''}
-    ${api.mode === 'demo' ? '<div class="demo">Ukážka: klub „AC Stavbár Nitra“, heslo 000000.</div>' : ''}</div>`;
+    ${api.mode === 'demo' ? '<div class="demo">Ukážka: klub „AC Stavbár Nitra“, heslo 000000.</div>' : ''}</div></div>`;
   const findClub = (q) => {
     q = String(q).trim();
     const fromLink = (q.match(/[?&]klub=([^&#\s]+)/) || [])[1];

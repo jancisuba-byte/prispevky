@@ -14,6 +14,7 @@ const isAdmin = () => S.data?.me?.role === 'admin';
 // ---------- odvodené údaje ----------
 const groupOf = (m) => S.data.groups.find((g) => g.id === m.group_id);
 const memberName = (m) => `${m.first_name} ${m.last_name}`;
+const payNote = (m) => `${memberName(m)}${m.birth_year ? ' ' + m.birth_year : ''}`; // čo píšu rodičia do poznámky k platbe
 const marksOf = (mid) => new Map(S.data.marks.filter((s) => s.member_id === mid).map((s) => [s.month, s.sick]));
 const paysOf = (mid) => S.data.payments.filter((p) => p.member_id === mid);
 const chargesOf = (m) => chargesFor(m, groupOf(m), S.year, marksOf(m.id), paysOf(m.id));
@@ -171,6 +172,7 @@ function viewMember(id) {
       ${m.parent_name || m.phone ? `<div>Rodič: ${esc(m.parent_name || '')} ${m.phone ? `<a class="call" href="tel:${esc(m.phone.replace(/\s/g, ''))}">📞 ${esc(m.phone)}</a>` : ''}</div>` : ''}
       ${m.email ? `<div>${esc(m.email)}</div>` : ''}
       ${m.note ? `<div class="muted">${esc(m.note)}</div>` : ''}
+      <div class="small">Platba na účet ${esc(CONFIG.IBAN.replace(/(.{4})/g, '$1 ').trim())}, do poznámky: <b>${esc(payNote(m))}</b></div>
       ${isAdmin() ? `<a class="btn" href="#/clen-edit/${m.id}">Upraviť</a>` : ''}
     </section>
     <h3>Príspevky ${S.year} · dlh ${eur(sumDebt(ch))}</h3>
@@ -275,7 +277,7 @@ function viewStatement() {
         <p class="muted">Appka nájde prijaté platby a podľa mena dieťaťa v poznámke ich navrhne priradiť. Nič sa nezapíše, kým to nepotvrdíte. Výpis sa nikam neposiela, spracuje sa iba v tomto prehliadači.</p>
         <label class="btn primary file">Vybrať súbor výpisu<input type="file" id="stfile" accept=".csv,.xml,.txt,text/csv,text/xml,application/xml" hidden></label>
       </section>
-      <p class="muted small">Tip: poproste rodičov, aby do poznámky k platbe písali celé meno dieťaťa.</p>`, { back: 'prehlad' });
+      <p class="muted small">Rodičia píšu do poznámky k platbe <b>meno, priezvisko a rok narodenia</b> dieťaťa, napr. „Ema Nováková 2019“. Za súrodencov stačí oboch v jednej poznámke. Presný text je pri každom dieťati na jeho karte.</p>`, { back: 'prehlad' });
     $('#stfile').onchange = async (e) => {
       const f = e.target.files[0]; if (!f) return;
       try {
@@ -318,8 +320,8 @@ function viewStatement() {
   const sec = (title, list, hint) => (list.length ? `<h3>${title} (${list.length})</h3>${hint ? `<p class="muted small">${hint}</p>` : ''}${list.map(([r, i]) => card(r, i)).join('')}` : '');
   shell('Výpis z účtu', `
     <p class="muted">${esc(st.name)} · prijatých platieb: ${st.rows.length} · zapisuje sa do roku <b>${S.year}</b></p>
-    ${sec('Spárované podľa mena', sure)}
-    ${sec('Na kontrolu', check, 'Sedí iba priezvisko. Skontrolujte dieťa a zaškrtnite Zapísať.')}
+    ${sec('Spárované (meno, priezvisko, rok narodenia)', sure)}
+    ${sec('Na kontrolu', check, 'Meno sa našlo iba čiastočne. Skontrolujte dieťa a zaškrtnite Zapísať.')}
     ${sec('Nespárované', none, 'Meno sa nenašlo. Ak viete, komu platba patrí, vyberte atléta.')}
     ${done.length ? `<p class="muted">Už zapísané skôr: ${done.length} ${done.length === 1 ? 'platba' : 'platby'} (preskočené).</p>` : ''}
     <div class="btns sticky"><button class="primary" id="stsave" ${n ? '' : 'disabled'}>Zapísať označené (${n})</button><button id="stnew">Iný výpis</button></div>`, { back: 'prehlad' });

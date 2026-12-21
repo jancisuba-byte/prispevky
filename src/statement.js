@@ -109,16 +109,39 @@ export function parseStatement(text) {
 // ---------- párovanie ----------
 const hasWord = (text, w) => w && new RegExp(`(^| )${w}( |$)`).test(text);
 
-/** Nájde atlétov, ktorých meno je v poznámke alebo v mene platiteľa. Vráti {ids, sure}. */
+/**
+ * Nájde atlétov podľa poznámky k platbe. Rodičia píšu „Meno Priezvisko rok narodenia“.
+ * sure = celé meno (a rok narodenia, ak je v poznámke) alebo priezvisko + rok narodenia jednoznačne.
+ */
 export function matchMembers(entry, members) {
   const text = norm(`${entry.note} ${entry.payer}`);
   const noteText = norm(entry.note);
+  const years = new Set((noteText.match(/\b(19|20)\d\d\b/g) || []).map(Number));
+  const yearOk = (m) => years.has(Number(m.birth_year));
+  const narrow = (list) => (years.size && list.some(yearOk) ? list.filter(yearOk) : list);
+  // celé meno; rovnaké meno viackrát (menovci) rozlíši rok narodenia
   const full = members.filter((m) => hasWord(text, norm(m.first_name)) && hasWord(text, norm(m.last_name)));
-  if (full.length) return { ids: full.map((m) => m.id), sure: true };
+  if (full.length) {
+    const byName = new Map();
+    for (const m of full) { const k = norm(memberKey(m)); byName.set(k, [...(byName.get(k) || []), m]); }
+    const picked = [...byName.values()].flatMap((list) => (list.length > 1 ? narrow(list) : list));
+    const ambiguous = [...byName.values()].some((list) => list.length > 1 && narrow(list).length > 1);
+    // napísaný rok narodenia (nie rok platby) nesedí s dieťaťom -> radšej skontrolovať
+    const birthLike = [...years].filter((y) => y <= new Date().getFullYear() - 3);
+    const yearClash = picked.length === 1 && !!picked[0].birth_year && birthLike.length > 0 && !yearOk(picked[0]);
+    return { ids: picked.map((m) => m.id), sure: !ambiguous && !yearClash };
+  }
   const byLast = members.filter((m) => hasWord(noteText, norm(m.last_name)));
+  if (years.size) {
+    const ly = byLast.filter(yearOk);
+    if (ly.length === 1) return { ids: [ly[0].id], sure: true };
+    const fy = members.filter((m) => hasWord(noteText, norm(m.first_name)) && yearOk(m));
+    if (!byLast.length && fy.length === 1) return { ids: [fy[0].id], sure: false };
+  }
   if (byLast.length === 1) return { ids: [byLast[0].id], sure: false };
   return { ids: [], sure: false, candidates: byLast.map((m) => m.id) };
 }
+const memberKey = (m) => `${m.first_name} ${m.last_name}`;
 
 /**
  * Rozdelí sumu na nezaplatené mesiace vybraných atlétov (od najstarších).

@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "node test/fees.test.mjs",
+    "test": "node test/fees.test.mjs && node test/statement.test.mjs",
     "build": "node build.mjs"
   },
   "keywords": [],

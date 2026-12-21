@@ -1,4 +1,4 @@
-// Klubo – členské príspevky pre športové kluby. Jednoduchá PWA bez frameworku.
+// Clubo – členské príspevky pre športové kluby. Jednoduchá PWA bez frameworku.
 import { CONFIG } from './config.js';
 import { MONTHS, ANNUAL, chargesFor, sumDebt, planFor, canMonthly, canAnnual, joinedMidYear, eur } from './fees.js';
 import { readText, parseStatement, matchMembers, allocate, norm } from './statement.js';
@@ -698,7 +698,7 @@ async function viewLogin() {
     options = await api.loginOptions(club);
   } catch (e) { app().innerHTML = `<p class="empty">Nepodarilo sa načítať skupiny: ${esc(e.message)}</p>`; return; }
   const name = club ? club.name : CONFIG.CLUB_NAME;
-  app().innerHTML = `<div class="login"><h1>${esc(name)}</h1><p class="muted">Klubo – členské príspevky</p>
+  app().innerHTML = `<div class="login"><h1>${esc(name)}</h1><p class="muted">Clubo – členské príspevky</p>
     ${api.mode === 'demo' ? '<div class="demo">Ukážka: kód každej skupiny je 123456, správcu 000000.</div>' : ''}
     <p class="muted">Vyberte svoju skupinu</p>
     <div class="pick-group">${options.map((o, i) => `<button data-i="${i}" class="${o.admin ? 'adm' : ''}"><b>${esc(o.label)}</b>${o.sub ? `<small>${esc(o.sub)}</small>` : ''}</button>`).join('')}</div>
@@ -712,7 +712,7 @@ async function viewLogin() {
 function viewLanding(list) {
   const last = list.find((c) => c.slug === remembered());
   app().innerHTML = `<div class="landing-bg" style="background-image:url(data:image/svg+xml;base64,${sportovci}), linear-gradient(160deg, #0b5cab 0%, #083f78 100%)"><div class="landing">
-    <header class="hero"><div class="hero-ico">🏃</div><h1>Klubo</h1>
+    <header class="hero"><div class="hero-ico">🏃</div><h1>Clubo</h1>
     <p class="lead">Jednoduchá evidencia členských príspevkov pre športové kluby.</p></header>
     <ul class="feat">
       <li><span>✅</span>Tréner v mobile odklikne, kto zaplatil v hotovosti.</li>

@@ -2,7 +2,7 @@
 import { CONFIG } from './config.js';
 import { MONTHS, ANNUAL, chargesFor, sumDebt, planFor, canMonthly, canAnnual, joinedMidYear, eur } from './fees.js';
 import { readText, parseStatement, matchMembers, allocate, norm } from './statement.js';
-import { readTable, parseRoster } from './roster.js';
+import { readTable, parseRoster, checkBirthNumber } from './roster.js';
 
 let api; // dátová vrstva (demo alebo supabase)
 const S = { data: null, year: new Date().getFullYear(), groupId: null, q: '', scroll: null, route: 'skupiny' };
@@ -10,6 +10,7 @@ const $ = (sel, el = document) => el.querySelector(sel);
 const app = () => $('#app');
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const fmtDate = (d) => (d ? d.split('-').reverse().join('.') : '');
 const isAdmin = () => S.data?.me?.role === 'admin';
 
 // ---------- odvodené údaje ----------
@@ -174,9 +175,11 @@ function viewMember(id) {
   const pays = paysOf(m.id).sort((a, b) => a.month - b.month);
   shell(memberName(m), `
     <section class="card">
-      <div><b>${esc(memberName(m))}</b> ${m.birth_year ? `· nar. ${m.birth_year}` : ''}</div>
+      <div><b>${esc(memberName(m))}</b> ${m.birth_date ? `· nar. ${fmtDate(m.birth_date)}` : m.birth_year ? `· nar. ${m.birth_year}` : ''}</div>
+      ${isAdmin() && S.data.private?.[m.id] ? `<div class="small">🔒 Rodné číslo: ${esc(S.data.private[m.id])}</div>` : ''}
+      ${m.address_street || m.address_city ? `<div class="small">${esc([[m.address_street, m.address_no].filter(Boolean).join(' '), [m.address_zip, m.address_city].filter(Boolean).join(' ')].filter(Boolean).join(', '))}</div>` : ''}
       <div class="muted">Skupina ${esc(g?.name)} · ${planFor(m, g, S.year) === 'annual' ? 'platí ročne' : 'platí mesačne'} · člen od ${esc(m.joined_on)}${m.left_on ? ` do ${esc(m.left_on)}` : ''}</div>
-      ${m.parent_name || m.phone ? `<div>Rodič: ${esc(m.parent_name || '')} ${m.phone ? `<a class="call" href="tel:${esc(m.phone.replace(/\s/g, ''))}">📞 ${esc(m.phone)}</a>` : ''}</div>` : ''}
+      ${m.parent_name || m.phone ? `<div>${isStaff(g) ? '' : 'Zákonný zástupca: '}${esc(m.parent_name || '')} ${m.phone ? `<a class="call" href="tel:${esc(m.phone.replace(/\s/g, ''))}">📞 ${esc(m.phone)}</a>` : ''}</div>` : ''}
       ${m.email ? `<div>${esc(m.email)}</div>` : ''}
       ${m.note ? `<div class="muted">${esc(m.note)}</div>` : ''}
       <div class="small">Platba na účet ${esc(fmtIban(club().iban))}${club().account_name ? ` (${esc(club().account_name)})` : ''}, do poznámky: <b>${esc(payNote(m))}</b></div>
@@ -257,8 +260,9 @@ function viewImport(gidStr) {
     shell(`Nahrať ${who}`, `
       <section class="card">
         <p>Skupina <b>${esc(g.name)}</b>. Vyberte súbor z Excelu (<b>.xlsx</b>) alebo <b>.csv</b>.</p>
-        <p class="muted">V prvom riadku majú byť nadpisy stĺpcov: <b>Meno</b>, <b>Priezvisko</b>, <b>Rok narodenia</b>. Môžu byť aj stĺpce Rodič, Telefón, E-mail. Stĺpec „Meno a priezvisko“ v jednom tiež funguje.</p>
-        <table class="tbl small"><tr><th>Meno</th><th>Priezvisko</th><th>Rok narodenia</th></tr><tr><td>Ema</td><td>Nováková</td><td>2019</td></tr><tr><td>Samuel</td><td>Kráľ</td><td>2020</td></tr></table>
+        <p class="muted">V prvom riadku majú byť nadpisy stĺpcov: <b>Dieťa (Meno Priezvisko)</b>, <b>Dátum narodenia</b>, <b>Rodné číslo</b>, <b>Ulica</b>, <b>Popisné číslo</b>, <b>Mesto</b>, <b>PSČ</b>, <b>Telefónne číslo</b>, <b>E-mail</b> – ako vo vzorovom Exceli. Meno a priezvisko môžu byť aj v dvoch stĺpcoch, adresa aj v jednom stĺpci „Adresa“.</p>
+        <table class="tbl small"><tr><th>Dieťa (Meno Priezvisko)</th><th>Dátum narodenia</th><th>Mesto</th></tr><tr><td>Ema Nováková</td><td>03.06.2019</td><td>Nitra</td></tr></table>
+        <p class="muted small">🔒 Rodné čísla uvidí po nahratí iba správca.</p>
         <label class="btn primary file">Vybrať súbor<input type="file" id="rfile" accept=".xlsx,.csv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" hidden></label>
       </section>`, { back: 'skupiny' });
     $('#rfile').onchange = async (e) => {
@@ -281,11 +285,11 @@ function viewImport(gidStr) {
   const n = st.rows.filter((r) => r.on).length;
   shell(`Nahrať ${who}`, `
     <p class="muted">${esc(st.name)} · skupina <b>${esc(g.name)}</b> · nájdených ${st.rows.length}</p>
-    <table class="tbl imp"><tr><th></th><th>Meno</th><th>Rok nar.</th><th></th></tr>
+    <table class="tbl imp"><tr><th></th><th>Meno</th><th>Narodený</th><th></th></tr>
     ${st.rows.map((r, i) => `<tr class="${r.on ? '' : 'off'}"><td><input type="checkbox" data-ri="${i}" ${r.on ? 'checked' : ''} ${r.first_name && r.last_name ? '' : 'disabled'}></td>
-      <td>${esc(r.first_name)} <b>${esc(r.last_name)}</b>${r.parent_name || r.phone ? `<div class="muted small">${esc(r.parent_name)} ${esc(r.phone)}</div>` : ''}</td>
-      <td>${r.birth_year ?? '<span class="owe">—</span>'}</td>
-      <td class="small">${r.dup ? `<span class="owe">už je v appke (${esc(r.dup)})</span>` : !r.first_name || !r.last_name ? '<span class="owe">chýba meno alebo priezvisko</span>' : ''}</td></tr>`).join('')}
+      <td>${esc(r.first_name)} <b>${esc(r.last_name)}</b><div class="muted small">${esc([[r.address_street, r.address_no].filter(Boolean).join(' '), [r.address_zip, r.address_city].filter(Boolean).join(' ')].filter(Boolean).join(', '))} ${esc(r.phone)} ${esc(r.email)}${r.birth_number ? ' · RČ ✓' : ''}</div></td>
+      <td>${r.birth_date ? fmtDate(r.birth_date) : r.birth_year ?? '<span class="owe">—</span>'}</td>
+      <td class="small">${r.dup ? `<span class="owe">už je v appke (${esc(r.dup)})</span>` : !r.first_name || !r.last_name ? '<span class="owe">chýba meno alebo priezvisko</span>' : ''}${r.bn_error ? `<span class="owe">${esc(r.bn_error)} Rodné číslo sa nezapíše, opraví ho správca.</span>` : ''}</td></tr>`).join('')}
     </table>
     <form class="card form" id="impf">
       <label>Členmi od <input type="date" name="joined" value="${esc(st.joined)}"></label>
@@ -297,8 +301,9 @@ function viewImport(gidStr) {
   $('#impgo').onclick = () => {
     const joined_on = $('#impf [name=joined]').value || today();
     const rows = st.rows.filter((r) => r.on).map((r) => ({
-      first_name: r.first_name, last_name: r.last_name, birth_year: r.birth_year, group_id: g.id,
-      parent_name: r.parent_name || null, phone: r.phone || null, email: r.email || null, joined_on,
+      first_name: r.first_name, last_name: r.last_name, birth_year: r.birth_year, birth_date: r.birth_date, group_id: g.id,
+      address_street: r.address_street || null, address_no: r.address_no || null, address_city: r.address_city || null, address_zip: r.address_zip || null,
+      parent_name: r.parent_name || null, phone: r.phone || null, email: r.email || null, joined_on, birth_number: r.birth_number || '',
     }));
     act(async () => { await api.addMembers(rows); S.imp = null; S.groupId = g.id; S.route = 'skupiny'; }, `Pridaných: ${rows.length}`);
   };
@@ -306,7 +311,6 @@ function viewImport(gidStr) {
 
 // ---------- Výpis z účtu (správca) ----------
 // Správca nahrá mesačný výpis (CSV alebo XML camt.053), appka navrhne spárovanie podľa mena v poznámke.
-const fmtDate = (d) => (d ? d.split('-').reverse().join('. ') : '');
 const periodText = (it) => (it.month === ANNUAL ? `celý rok ${S.year}` : MONTHS[it.month - 1]);
 
 /** Vypočíta rozdelenie všetkých platieb výpisu postupne (aby dve platby nezaplatili ten istý mesiac). */
@@ -509,20 +513,29 @@ function viewMemberEdit(idStr) {
   const groups = myGroups().filter((g) => !isNew || isStaff(g) === staff);
   const back = admin ? (staff ? 'vedenie' : 'clenovia') : 'skupiny';
   const preferred = groups.some((g) => g.id === S.groupId) ? S.groupId : groups[0]?.id;
-  const m = isNew ? { first_name: '', last_name: '', birth_year: '', group_id: preferred, parent_name: '', phone: '', email: '', joined_on: today(), left_on: '', plan: 'monthly', plans: {}, annual_amount: '', note: '' }
+  const m = isNew ? { first_name: '', last_name: '', birth_year: '', birth_date: '', address_street: '', address_no: '', address_city: '', address_zip: '', group_id: preferred, parent_name: '', phone: '', email: '', joined_on: today(), left_on: '', plan: 'monthly', plans: {}, annual_amount: '', note: '' }
     : existing;
   if (!m) return shell('Člen', '<p class="empty">Nenašlo sa.</p>', { back });
   const plans = m.plans || {};
   const curPlan = plans[S.year] || m.plan || 'monthly';
   shell(isNew ? (staff ? 'Nový tréner / člen vedenia' : 'Nový atlét') : 'Upraviť', `
     <form id="f" class="form">
+      <fieldset><legend>${staff ? 'Meno' : 'Dieťa'}</legend>
       <label>Meno <input name="first_name" required value="${esc(m.first_name)}"></label>
-      <label>Priezvisko <input name="last_name" required value="${esc(m.last_name)}"></label>
-      <label>Rok narodenia <input name="birth_year" type="number" min="1940" max="2030" value="${esc(m.birth_year)}"></label>
+      <label>Priezvisko <input name="last_name" required value="${esc(m.last_name)}"></label></fieldset>
+      <label>Dátum narodenia${staff ? '' : ' (dieťa)'} <input name="birth_date" type="date" min="1940-01-01" max="${today()}" value="${esc(m.birth_date || '')}"></label>
+      ${!m.birth_date && m.birth_year ? `<p class="muted small">Zatiaľ zadaný iba rok narodenia ${esc(m.birth_year)}.</p>` : ''}
+      ${isNew || admin ? `<label>Rodné číslo${staff ? '' : ' (dieťa)'} <input name="birth_number" inputmode="numeric" placeholder="napr. 130603/1234" autocomplete="off" value="${esc(isNew ? '' : S.data.private?.[m.id] || '')}"></label>
+      <p class="muted small">🔒 Rodné číslo vidí iba správca klubu.${isNew && !admin ? ' Po uložení ho už tréner neuvidí.' : ''}</p>` : ''}
+      <fieldset><legend>Adresa</legend>
+      <div class="row2"><label>Ulica <input name="address_street" value="${esc(m.address_street || '')}"></label>
+      <label class="short">Popisné číslo <input name="address_no" value="${esc(m.address_no || '')}"></label></div>
+      <div class="row2"><label>Mesto <input name="address_city" value="${esc(m.address_city || '')}"></label>
+      <label class="short">PSČ <input name="address_zip" inputmode="numeric" value="${esc(m.address_zip || '')}"></label></div></fieldset>
+      <label>Telefónne číslo${staff ? '' : ' (zákonný zástupca)'} <input name="phone" type="tel" value="${esc(m.phone || '')}"></label>
+      <label>E-mail${staff ? '' : ' (zákonný zástupca)'} <input name="email" type="email" value="${esc(m.email || '')}"></label>
       <label>Skupina <select name="group_id">${groups.map((g) => `<option value="${g.id}" ${g.id === m.group_id ? 'selected' : ''}>${esc(g.name)}${g.age_label ? ` (${esc(g.age_label)})` : ''}</option>`).join('')}</select></label>
-      ${isNew ? '' : `<label>Rodič <input name="parent_name" value="${esc(m.parent_name || '')}"></label>
-      <label>Telefón <input name="phone" type="tel" value="${esc(m.phone || '')}"></label>
-      <label>E-mail <input name="email" type="email" value="${esc(m.email || '')}"></label>
+      ${isNew ? '' : `${staff ? '' : `<label>Meno zákonného zástupcu <input name="parent_name" value="${esc(m.parent_name || '')}"></label>`}
       <label>Člen od <input name="joined_on" type="date" required value="${esc(m.joined_on)}"></label>
       <label>Platí v roku ${S.year} <select name="plan"><option value="monthly" ${curPlan === 'monthly' ? 'selected' : ''}>mesačne</option><option value="annual" ${curPlan === 'annual' ? 'selected' : ''}>ročne</option></select></label>
       <p class="muted small" id="planhint"></p>
@@ -548,17 +561,22 @@ function viewMemberEdit(idStr) {
     e.preventDefault();
     const fd = new FormData(form);
     const t = (k) => String(fd.get(k) || '').trim();
+    const bn = checkBirthNumber(fd.get('birth_number'));
+    if (bn.error) return toast(bn.error, true);
+    const birth_date = t('birth_date') || bn.date || (isNew ? '' : m.birth_date || '');
     act(async () => {
       const row = {
         first_name: t('first_name'), last_name: t('last_name'),
-        birth_year: fd.get('birth_year') ? Number(fd.get('birth_year')) : null,
-        group_id: Number(fd.get('group_id')), parent_name: t('parent_name'), phone: t('phone'), email: t('email'),
+        birth_date: birth_date || null, birth_year: birth_date ? Number(birth_date.slice(0, 4)) : (m.birth_year || null),
+        address_street: t('address_street'), address_no: t('address_no'), address_city: t('address_city'), address_zip: t('address_zip').replace(/^(\d{3})\s*(\d{2})$/, '$1 $2'),
+        group_id: Number(fd.get('group_id')), parent_name: fd.has('parent_name') ? t('parent_name') : (m.parent_name || ''), phone: t('phone'), email: t('email'),
         joined_on: fd.get('joined_on') || m.joined_on || today(), left_on: fd.get('left_on') || null,
         plans: { ...plans, [S.year]: fd.get('plan') || curPlan }, plan: fd.get('plan') || curPlan,
         annual_amount: fd.get('annual_amount') == null || fd.get('annual_amount') === '' ? null : Number(fd.get('annual_amount')), note: t('note'),
       };
       if (!isNew) row.id = m.id;
       const saved = await api.saveMember(row);
+      if (fd.has('birth_number') && (isNew ? bn.value : bn.value !== (S.data.private?.[m.id] || ''))) await api.setBirthNumber(saved.id, bn.value, isNew);
       go(`clen/${saved.id}`);
     }, 'Uložené');
   };

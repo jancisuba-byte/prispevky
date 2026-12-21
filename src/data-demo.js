@@ -88,6 +88,7 @@ export async function load(year) {
   return structuredClone({
     me: u, groups: db.groups, members,
     settings: db.settings || { iban: CONFIG.IBAN, account_name: CONFIG.CLUB_NAME },
+    private: u.role === 'admin' ? (db.private || {}) : {},
     marks: db.marks.filter((s) => s.year === year && ids.has(s.member_id)),
     payments: db.payments.filter((p) => p.year === year && ids.has(p.member_id)),
   });
@@ -153,7 +154,18 @@ export async function saveMember(m) {
 export async function addMembers(rows) {
   const u = me();
   if (u.role !== 'admin' && rows.some((r) => !u.groupIds.includes(r.group_id))) throw new Error('Tréner môže pridať deti iba do svojej skupiny.');
-  for (const r of rows) { const n = { plans: {}, plan: 'monthly', left_on: null, annual_amount: null, note: '', ...r, id: ++db.seq }; db.members.push(n); log('members', 'INSERT', n); }
+  db.private = db.private || {};
+  for (const { birth_number, ...r } of rows) {
+    const n = { plans: {}, plan: 'monthly', left_on: null, annual_amount: null, note: '', ...r, id: ++db.seq }; db.members.push(n); log('members', 'INSERT', n);
+    if (birth_number) db.private[n.id] = birth_number;
+  }
+  persist();
+}
+export async function setBirthNumber(member_id, birth_number, isNew) {
+  if (!isNew && me().role !== 'admin') throw new Error('Rodné číslo mení iba správca.');
+  if (!myMember(member_id)) throw new Error('Nemáte právo.');
+  db.private = db.private || {};
+  if (birth_number) db.private[member_id] = birth_number; else if (!isNew) delete db.private[member_id];
   persist();
 }
 export const saveGroup = async (g) => save('groups', g);

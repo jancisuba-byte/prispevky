@@ -3,7 +3,10 @@ import { createClient } from '@supabase/supabase-js';
 import { CONFIG } from './config.js';
 
 const sb = createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY);
-const ok = ({ data, error }) => { if (error) throw new Error(error.message); return data; };
+const ok = ({ data, error }) => {
+  if (error) throw new Error(/birth_date|address_|member_private/.test(error.message) ? 'V databáze chýba aktualizácia 6 (údaje atléta). Spustite ju v Supabase SQL Editore.' : error.message);
+  return data;
+};
 
 export const mode = 'supabase';
 
@@ -43,9 +46,12 @@ export async function load(year) {
   // účet klubu; kým nie je spustená aktualizácia 4, platí IBAN z config.js
   const st = await sb.from('club_settings').select('iban,account_name').eq('id', 1).maybeSingle();
   const settings = st.data || { iban: CONFIG.IBAN, account_name: CONFIG.CLUB_NAME, missing: true };
+  // rodné čísla – databáza ich vráti iba správcovi
+  const pr = profile.role === 'admin' ? await sb.from('member_private').select('member_id,birth_number') : { data: [] };
+  const privateData = Object.fromEntries((pr.data || []).map((x) => [x.member_id, x.birth_number]));
   return {
     me: { ...profile, groupIds: tg.map((t) => t.group_id) },
-    groups, members, marks, payments, settings,
+    groups, members, marks, payments, settings, private: privateData,
   };
 }
 
@@ -71,7 +77,18 @@ async function save(table, row) {
   return ok(await sb.from(table).insert(strip(row)).select().single());
 }
 export const saveMember = (m) => save('members', m);
-export async function addMembers(rows) { ok(await sb.from('members').insert(rows)); }
+export async function addMembers(rows) {
+  const clean = rows.map(({ birth_number, ...r }) => r);
+  const ins = ok(await sb.from('members').insert(clean).select('id'));
+  const priv = ins.map((x, i) => ({ member_id: x.id, birth_number: rows[i].birth_number })).filter((x) => x.birth_number);
+  if (priv.length) ok(await sb.from('member_private').insert(priv));
+}
+/** Rodné číslo: pri novom dieťati ho smie zadať aj tréner, meniť a čítať iba správca. */
+export async function setBirthNumber(member_id, birth_number, isNew) {
+  if (!birth_number) { if (!isNew) ok(await sb.from('member_private').delete().eq('member_id', member_id)); return; }
+  if (isNew) ok(await sb.from('member_private').insert({ member_id, birth_number }));
+  else ok(await sb.from('member_private').upsert({ member_id, birth_number, updated_at: new Date().toISOString() }));
+}
 export const saveGroup = (g) => save('groups', g);
 
 export async function auditLog() {

@@ -13,6 +13,7 @@ await (await p.$('#rfile')).uploadFile(new URL('vzorky/atleti.xlsx', import.meta
 await p.screenshot({ path: '/tmp/shots/i1.png', fullPage: true });
 console.log('náhľad:', (await p.$eval('table.imp', (e) => e.innerText)).replace(/\s+/g, ' '));
 await p.click('#impgo'); await w(800);
+console.log('karta Kláry:', await (async () => { for (const a of await p.$$('th.nm a')) if ((await a.evaluate((e) => e.innerText)).includes('Klára')) { await a.click(); await w(); const t = (await p.$eval('section.card', (e) => e.innerText)).replace(/\n+/g, ' | '); await p.click('.back'); await w(); return t; } })());
 console.log('v skupine:', (await p.$$eval('th.nm a', (a) => a.map((x) => x.innerText.replace('\n', ' ')))).join(', '));
 await p.click('#out'); await w();
 await p.click('.adm'); await w(); await p.type('#code', '000000'); await p.click('#cf .primary'); await w();
@@ -24,4 +25,22 @@ await p.click('a[href^="#/import/"]'); await w();
 await (await p.$('#rfile')).uploadFile(new URL('vzorky/treneri.csv', import.meta.url).pathname); await w(600);
 await p.click('#impgo'); await w(800);
 console.log('vedenie:', (await p.$eval('main', (e) => e.innerText)).replace(/\s+/g, ' ').slice(0, 300));
+// tréner pridá dieťa formulárom
+await p.click('#out'); await w(); await login(0, '123456');
+await p.click('a[href="#/clen-edit/new"]'); await w();
+console.log('polia:', await p.$$eval('#f label', (l) => l.map((x) => x.childNodes[0].textContent.trim()).join(', ')));
+await p.type('[name=first_name]', 'Nora'); await p.type('[name=last_name]', 'Nová');
+await p.type('[name=birth_number]', '1356030005');
+await p.type('[name=address_street]', 'Hlavná'); await p.type('[name=address_no]', '1'); await p.type('[name=address_city]', 'Nitra'); await p.type('[name=address_zip]', '94901');
+await p.type('[name=phone]', '0905 222 333'); await p.type('[name=email]', 'nova@example.sk');
+await p.screenshot({ path: '/tmp/shots/f1.png', fullPage: true });
+await p.click('#f .primary'); await w();
+console.log('tréner vidí:', (await p.$eval('section.card', (e) => e.innerText)).replace(/\n+/g, ' | '));
+await p.click('#out'); await w();
+await p.click('.adm'); await w(); await p.type('#code', '000000'); await p.click('#cf .primary'); await w();
+for (const l of await p.$$('.atabs a')) if ((await l.evaluate((e) => e.innerText)) === 'Atléti') { await l.click(); await w(); break; }
+for (const a of await p.$$('main a[href^="#/clen-edit/"]')) if ((await a.evaluate((e) => e.innerText)).includes('Nora')) { await a.click(); await w(); break; }
+console.log('správca v úprave RČ:', await p.$eval('[name=birth_number]', (e) => e.value), 'dátum:', await p.$eval('[name=birth_date]', (e) => e.value));
+await p.click('#f .primary'); await w();
+console.log('správca vidí:', (await p.$eval('section.card', (e) => e.innerText)).replace(/\n+/g, ' | ').slice(0, 140));
 console.log('CHYBY', errs); await b.close();

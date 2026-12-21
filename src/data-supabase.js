@@ -1,0 +1,68 @@
+// Dátová vrstva nad Supabase (Postgres v EÚ). Práva stráži databáza (RLS).
+import { createClient } from '@supabase/supabase-js';
+import { CONFIG } from './config.js';
+
+const sb = createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY);
+const ok = ({ data, error }) => { if (error) throw new Error(error.message); return data; };
+
+export const mode = 'supabase';
+
+export async function session() {
+  const { data } = await sb.auth.getSession();
+  return data.session ? data.session.user : null;
+}
+/** Zoznam na prihlasovacej obrazovke: skupiny (každá má vlastný účet) + správca. */
+export async function loginOptions() {
+  const groups = ok(await sb.from('groups').select('name,age_label,login_email').order('sort'));
+  return [
+    ...groups.filter((g) => g.login_email).map((g) => ({ id: g.login_email, label: g.name, sub: g.age_label })),
+    { id: CONFIG.ADMIN_EMAIL, label: 'Správca klubu', admin: true },
+  ];
+}
+export async function signIn(email, code) {
+  ok(await sb.auth.signInWithPassword({ email, password: String(code) }));
+}
+export async function signOut() { await sb.auth.signOut(); }
+export async function setGroupCode(group_id, code) {
+  ok(await sb.rpc('set_group_code', { gid: group_id, code: String(code) }));
+}
+
+export async function load(year) {
+  const user = await session();
+  const [profile, tg, groups, members, marks, payments] = await Promise.all([
+    sb.from('profiles').select('*').eq('id', user.id).single().then(ok),
+    sb.from('trainer_groups').select('group_id').eq('user_id', user.id).then(ok),
+    sb.from('groups').select('*').order('sort').then(ok),
+    sb.from('members').select('*').order('last_name').then(ok),
+    sb.from('month_marks').select('member_id,year,month,sick').eq('year', year).then(ok),
+    sb.from('payments').select('*').eq('year', year).then(ok),
+  ]);
+  return {
+    me: { ...profile, groupIds: tg.map((t) => t.group_id) },
+    groups, members, marks, payments,
+  };
+}
+
+/** sick: true = chýbal (30 €), false = chodil (plná suma), null = zrušiť zaškrtnutie */
+export async function setMark(member_id, year, month, sick) {
+  if (sick === null) return ok(await sb.from('month_marks').delete().match({ member_id, year, month }));
+  const user = await session();
+  ok(await sb.from('month_marks').upsert({ member_id, year, month, sick, marked_by: user.id, marked_at: new Date().toISOString() }));
+}
+export async function setAnnualPaid(member_id, year, paid) {
+  ok(await sb.rpc('set_annual_paid', { mid: member_id, yr: year, paid }));
+}
+export async function addPayments(rows) { ok(await sb.from('payments').insert(rows)); }
+export async function deletePayment(id) { ok(await sb.from('payments').delete().eq('id', id)); }
+
+const strip = (o) => { const c = { ...o }; delete c.id; return c; };
+async function save(table, row) {
+  if (row.id) return ok(await sb.from(table).update(strip(row)).eq('id', row.id).select().single());
+  return ok(await sb.from(table).insert(strip(row)).select().single());
+}
+export const saveMember = (m) => save('members', m);
+export const saveGroup = (g) => save('groups', g);
+
+export async function auditLog() {
+  return ok(await sb.from('audit_log').select('*').order('at', { ascending: false }).limit(100));
+}

@@ -700,7 +700,7 @@ async function viewLogin() {
   const name = club ? club.name : CONFIG.CLUB_NAME;
   app().innerHTML = `<div class="login"><h1>${esc(name)}</h1><p class="muted">Clubo – členské príspevky</p>
     ${api.mode === 'demo' ? '<div class="demo">Ukážka: kód každej skupiny je 123456, správcu 000000.</div>' : ''}
-    <p class="muted">Vyberte svoju skupinu</p>
+    <p class="muted">Vyberte, kto ste: tréner skupiny alebo správca klubu</p>
     <div class="pick-group">${options.map((o, i) => `<button data-i="${i}" class="${o.admin ? 'adm' : ''}"><b>${esc(o.label)}</b>${o.sub ? `<small>${esc(o.sub)}</small>` : ''}</button>`).join('')}</div>
     ${options.length === 1 ? '<p class="muted small">Klub zatiaľ nemá skupiny. Správca ich pridá v Nastaveniach.</p>' : ''}
     ${list ? '<p><button class="link" id="home">← Úvodná stránka</button></p>' : ''}</div>`;
@@ -720,12 +720,19 @@ function viewLanding(list) {
       <li><span>📊</span>Hneď vidno, kto má zaplatené a kto dlží.</li>
     </ul>
     <form id="adm" class="form card"><b>Prihlásenie klubu</b>
-      <label>Názov klubu alebo e-mail správcu <input name="club" required autocomplete="username" value="${esc(last ? last.name : '')}"></label>
-      <label>Heslo <input name="code" type="password" required autocomplete="current-password"></label>
-      <button class="primary">Prihlásiť sa</button></form>
+      <label>Názov klubu <input name="club" required autocomplete="username" value="${esc(last ? last.name : '')}"></label>
+      <p class="muted small" id="admhint">Potom si vyberiete, či ste správca alebo tréner skupiny.</p>
+      <label id="pwl" hidden>Heslo <input name="code" type="password" autocomplete="current-password"></label>
+      <button class="primary" id="admbtn">Pokračovať</button></form>
     ${api.registerClub ? `<section class="card"><b>Nový klub?</b><p class="muted small">Registrácia je zadarmo. Stačí názov klubu, e-mail a heslo.</p>
       <button id="reg">+ Zaregistrovať klub</button></section>` : ''}
-    ${api.mode === 'demo' ? '<div class="demo">Ukážka: klub „AC Stavbár Nitra“, heslo 000000.</div>' : ''}</div></div>`;
+    ${api.mode === 'demo' ? '<div class="demo">Ukážka: klub „AC Stavbár Nitra“, potom Správca klubu s heslom 000000 alebo skupina s kódom 123456.</div>' : ''}</div></div>`;
+  const syncForm = () => { // e-mail správcu nového klubu = rovno heslo
+    const mail = $('#adm [name=club]').value.includes('@');
+    $('#pwl').hidden = !mail; $('#adm [name=code]').required = mail;
+    $('#admhint').hidden = mail; $('#admbtn').textContent = mail ? 'Prihlásiť sa' : 'Pokračovať';
+  };
+  $('#adm [name=club]').oninput = syncForm; syncForm();
   const findClub = (q) => {
     q = String(q).trim();
     const fromLink = (q.match(/[?&]klub=([^&#\s]+)/) || [])[1];
@@ -738,9 +745,9 @@ function viewLanding(list) {
     let email = who.includes('@') ? who.toLowerCase() : null;
     if (!email) {
       const c = findClub(who);
-      if (!c) return toast(list ? 'Klub sa nenašiel. Zadajte presný názov klubu alebo e-mail správcu.' : 'V databáze chýba aktualizácia 7. Zatiaľ sa prihláste e-mailom správcu.', true);
-      try { email = await api.clubLogin(c.slug); } catch (err) { return toast(err.message, true); }
-      if (!email) return toast('Správca tohto klubu sa prihlasuje svojím e-mailom.', true);
+      if (!c) return toast(list ? 'Klub sa nenašiel. Zadajte presný názov klubu (alebo e-mail správcu).' : 'V databáze chýba aktualizácia 7. Zatiaľ sa prihláste e-mailom správcu.', true);
+      remember(c.slug); S.loginClub = c.slug; // výber: správca alebo skupina trénera
+      return viewLogin();
     }
     try {
       await api.signIn(email, String(fd.get('code')));

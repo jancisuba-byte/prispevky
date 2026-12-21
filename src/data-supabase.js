@@ -49,11 +49,10 @@ export async function load(year) {
   };
 }
 
-/** sick: true = chýbal (30 €), false = chodil (plná suma), null = zrušiť zaškrtnutie */
+/** Tréner zaškrtne mesiac = zaplatené v hotovosti. sick: true = chýbal (30 €), false = chodil (plná suma), null = zrušiť. */
 export async function setMark(member_id, year, month, sick) {
-  if (sick === null) return ok(await sb.from('month_marks').delete().match({ member_id, year, month }));
-  const user = await session();
-  ok(await sb.from('month_marks').upsert({ member_id, year, month, sick, marked_by: user.id, marked_at: new Date().toISOString() }));
+  const r = await sb.rpc('set_month_paid', { mid: member_id, yr: year, mon: month, sick });
+  if (r.error) throw new Error(/set_month_paid/.test(r.error.message) ? 'V databáze chýba aktualizácia 5. Spustite ju v Supabase SQL Editore.' : r.error.message);
 }
 export async function setAnnualPaid(member_id, year, paid) {
   ok(await sb.rpc('set_annual_paid', { mid: member_id, yr: year, paid }));

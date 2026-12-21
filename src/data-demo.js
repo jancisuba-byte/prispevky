@@ -1,6 +1,6 @@
 // Ukážkový režim: vymyslené dáta uložené iba v tomto prehliadači (localStorage).
 import { CONFIG } from './config.js';
-const KEY = 'acsn-prispevky-demo-v8';
+const KEY = 'acsn-prispevky-demo-v9';
 export const mode = 'demo';
 
 const GROUPS = [
@@ -32,10 +32,10 @@ function seed() {
     }
     const from = m.joined_on.startsWith(String(y)) ? 9 : 1;
     for (let mo = from; mo <= cm; mo++) {
-      if (mo === cm && i % 3 === 0) continue; // tento mesiac ešte nezaškrtnutý
+      if (mo >= cm - (i % 4 === 1 ? 2 : 0) && i % 3 === 0) continue; // ešte nezaplatené -> dlh
       const sick = (i * 7 + mo * 3) % 11 === 0;
-      marks.push({ member_id: m.id, year: y, month: mo, sick });
-      if (mo < cm - (i % 4 === 1 ? 2 : 0)) payments.push({ id: pid++, member_id: m.id, year: y, month: mo, amount: sick ? 30 : 40, method: 'transfer', paid_on: `${y}-${String(mo).padStart(2, '0')}-15` });
+      marks.push({ member_id: m.id, year: y, month: mo, sick }); // zaškrtnuté = zaplatené v hotovosti
+      payments.push({ id: pid++, member_id: m.id, year: y, month: mo, amount: sick ? 30 : 40, method: 'cash', paid_on: `${y}-${String(mo).padStart(2, '0')}-15`, note: 'hotovosť – tréner' });
     }
   });
   const users = [
@@ -94,8 +94,18 @@ export async function load(year) {
 }
 export async function setMark(member_id, year, month, sick) {
   if (!myMember(member_id)) throw new Error('Nemáte právo.');
+  const CASH = 'hotovosť – tréner';
   db.marks = db.marks.filter((s) => !(s.member_id === member_id && s.year === year && s.month === month));
-  if (sick !== null) db.marks.push({ member_id, year, month, sick });
+  db.payments = db.payments.filter((p) => !(p.member_id === member_id && p.year === year && p.month === month && p.note === CASH));
+  if (sick !== null) {
+    db.marks.push({ member_id, year, month, sick });
+    const m = db.members.find((x) => x.id === member_id), g = db.groups.find((x) => x.id === m.group_id);
+    if (g.monthly_fee && (m.plans || {})[year] !== 'annual') {
+      const fee = sick ? CONFIG.SICK_FEE : g.monthly_fee;
+      const other = db.payments.filter((p) => p.member_id === member_id && p.year === year && p.month === month).reduce((a, p) => a + Number(p.amount), 0);
+      if (other < fee) { const row = { id: ++db.seq, member_id, year, month, amount: fee - other, method: 'cash', paid_on: new Date().toISOString().slice(0, 10), note: CASH, recorded_by: db.user }; db.payments.push(row); log('payments', 'INSERT', row); }
+    }
+  }
   log('month_marks', sick === null ? 'DELETE' : 'INSERT', { member_id, year, month, sick }); persist();
 }
 export async function setAnnualPaid(member_id, year, paid) {

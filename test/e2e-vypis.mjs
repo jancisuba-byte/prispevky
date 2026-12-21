@@ -21,6 +21,6 @@ console.log('ZNOVA:', (await txt()).slice(0, 300));
 await p.click('#stnew'); await w(); await up('vzorky/vypis.xml');
 console.log('XML:', await txt());
 await p.click('#stsave'); await w(800);
-console.log('úhrady z výpisu:', await p.evaluate(() => JSON.parse(localStorage.getItem('acsn-prispevky-demo-v8')).payments
+console.log('úhrady z výpisu:', await p.evaluate(() => JSON.parse(localStorage.getItem('acsn-prispevky-demo-v9')).payments
   .filter((x) => String(x.note || '').startsWith('vypis:')).map((x) => `${x.member_id}/${x.month}/${x.amount}`).join(' ')));
 console.log('CHYBY', errs); await b.close();

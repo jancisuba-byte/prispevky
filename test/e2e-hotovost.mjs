@@ -1,0 +1,22 @@
+// Test: tréner zaškrtne mesiac = zaplatené v hotovosti. node test/e2e-hotovost.mjs
+import puppeteer from 'puppeteer-core';
+const b = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
+const p = await b.newPage(); await p.setViewport({ width: 390, height: 844 });
+const errs = []; p.on('pageerror', (e) => errs.push(e.message));
+await p.goto(new URL('../docs/ukazka.html', import.meta.url).href);
+const w = (t = 300) => new Promise((r) => setTimeout(r, t));
+await w(); await p.evaluate(() => localStorage.clear()); await p.reload(); await w();
+await p.click('[data-i="0"]'); await w(); await p.type('#code', '123456'); await p.click('#cf .primary'); await w();
+const cell = async () => p.$eval('[data-mark^="1:12:"]', (e) => e.closest('td').innerText.replace(/\n/g, ' '));
+console.log('Ema dec pred:', await cell());
+await p.click('[data-mark^="1:12:"].full'); await w();
+console.log('po 40 €:', await cell());
+await p.click('[data-mark^="1:12:"].sick'); await w();
+console.log('po 30 €:', await cell());
+await p.screenshot({ path: '/tmp/shots/h1.png' });
+await p.click('[data-mark^="1:12:"].sick'); await w();
+console.log('po zrušení:', await cell());
+await p.click('[data-mark^="1:12:"].full'); await w();
+await p.click('th.nm a'); await w();
+console.log('karta:', (await p.$eval('main', (e) => e.innerText)).replace(/\n+/g, ' | ').slice(0, 400));
+console.log('CHYBY', errs); await b.close();

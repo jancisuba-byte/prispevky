@@ -134,7 +134,7 @@ function viewGroups() {
   }).join('');
 
   shell('Skupiny', `${head}
-    <p class="hint"><b>${eur(g.monthly_fee)}</b> = chodil normálne · <b>${eur(CONFIG.SICK_FEE)}</b> = chýbal (aspoň 3/4 mesiaca). Ťuknutím na zaškrtnuté zrušíte.</p>
+    <p class="hint">Zaškrtnite, keď rodič <b>zaplatil v hotovosti</b>: <b>${eur(g.monthly_fee)}</b> = chodil normálne · <b>${eur(CONFIG.SICK_FEE)}</b> = chýbal (aspoň 3/4 mesiaca). Ťuknutím na zaškrtnuté zrušíte. Platby na účet zapisuje správca z výpisu.</p>
     <div class="grid-wrap" id="gw"><table class="grid"><thead><tr><th class="nm">Meno</th>${ths}</tr></thead>
     <tbody>${rows || '<tr><td colspan="13" class="empty">V skupine nie sú deti.</td></tr>'}</tbody></table></div>
     <p class="legend"><span class="chip paid">zaplatené</span><span class="chip owe">nezaplatené</span><span class="chip future">ešte nesplatné</span></p>

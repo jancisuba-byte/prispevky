@@ -146,14 +146,14 @@ function save(table, row) {
 export async function saveMember(m) {
   const u = me();
   if (u.role !== 'admin') {
-    if (m.id || !u.groupIds.includes(m.group_id)) throw new Error('Tréner môže pridať dieťa iba do svojej skupiny.');
+    if (m.id || !u.groupIds.includes(m.group_id)) throw new Error('Tréner môže pridať atléta iba do svojej skupiny.');
     const n = { ...m, id: ++db.seq }; db.members.push(n); log('members', 'INSERT', n); persist(); return n;
   }
   return save('members', m);
 }
 export async function addMembers(rows) {
   const u = me();
-  if (u.role !== 'admin' && rows.some((r) => !u.groupIds.includes(r.group_id))) throw new Error('Tréner môže pridať deti iba do svojej skupiny.');
+  if (u.role !== 'admin' && rows.some((r) => !u.groupIds.includes(r.group_id))) throw new Error('Tréner môže pridať atlétov iba do svojej skupiny.');
   db.private = db.private || {};
   for (const { birth_number, ...r } of rows) {
     const n = { plans: {}, plan: 'monthly', left_on: null, annual_amount: null, note: '', ...r, id: ++db.seq }; db.members.push(n); log('members', 'INSERT', n);

@@ -136,7 +136,7 @@ export function parseRoster(rows) {
   }
   if (ci.full == null && (ci.first == null || ci.last == null)) {
     if (ci.first != null) { ci.full = ci.first; delete ci.first; }
-    else throw new Error('V tabuľke chýba stĺpec s menom dieťaťa (Meno a Priezvisko).');
+    else throw new Error('V tabuľke chýba stĺpec s menom (Dieťa alebo Meno a Priezvisko).');
   }
   const get = (r, k) => (ci[k] != null ? cap(r[ci[k]]) : '');
   const out = [];

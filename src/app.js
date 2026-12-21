@@ -97,7 +97,7 @@ function viewGroups() {
   const members = activeMembers().filter((m) => m.group_id === g.id).sort((a, b) => a.last_name.localeCompare(b.last_name, 'sk') || a.first_name.localeCompare(b.first_name, 'sk'));
   const gs = groups.length > 1 ? `<div class="seg">${groups.map((x) => `<button data-group="${x.id}" class="${x.id === g.id ? 'on' : ''}">${esc(x.name)}</button>`).join('')}</div>` : '';
   const fee = canMonthly(g) ? `${eur(g.monthly_fee)}/mes. alebo ${eur(g.annual_fee)}/rok` : `iba ročne ${eur(g.annual_fee)}`;
-  const head = `${gs}<div class="ghead"><div><b>${esc(g.name)}</b> · ${esc(g.age_label || '')}</div><div class="muted">${fee} · ${members.length} ${isStaff(g) ? "členov" : "detí"}</div></div>`;
+  const head = `${gs}<div class="ghead"><div><b>${esc(g.name)}</b> · ${esc(g.age_label || '')}</div><div class="muted">${fee} · ${members.length} ${isStaff(g) ? 'členov' : 'atlétov'}</div></div>`;
 
   const addBtn = `<div class="btns"><a class="btn primary" href="#/clen-edit/${isStaff(g) ? 'new-staff' : 'new'}">${isStaff(g) ? '+ Pridať trénera / člena vedenia' : '+ Pridať atléta'}</a><a class="btn" href="#/import/${g.id}">${isStaff(g) ? '📄 Nahrať vedúcich / trénerov z Excelu' : '📄 Nahrať atlétov z Excelu'}</a></div>`;
   const yearBox = (m) => {
@@ -111,7 +111,7 @@ function viewGroups() {
   if (!canMonthly(g)) {
     shell('Skupiny', `${head}
       <table class="tbl"><tr><th>Meno</th><th>Zaplatené</th><th>Ročne ${S.year}</th></tr>
-      ${members.map((m) => { const c = chargesOf(m)[0]; return `<tr><td><a href="#/clen/${m.id}">${esc(memberName(m))}</a></td><td>${yearBox(m)}</td><td class="st ${chipClass(c)}">${eur(c.amount)} – ${c.paid ? `zaplatené (${howPaid(m, c.month)})` : c.paidAmount ? `zaplatené ${eur(c.paidAmount)} (${howPaid(m, c.month)})` : 'nezaplatené'}</td></tr>`; }).join('') || '<tr><td colspan="3">V skupine nie sú deti.</td></tr>'}
+      ${members.map((m) => { const c = chargesOf(m)[0]; return `<tr><td><a href="#/clen/${m.id}">${esc(memberName(m))}</a></td><td>${yearBox(m)}</td><td class="st ${chipClass(c)}">${eur(c.amount)} – ${c.paid ? `zaplatené (${howPaid(m, c.month)})` : c.paidAmount ? `zaplatené ${eur(c.paidAmount)} (${howPaid(m, c.month)})` : 'nezaplatené'}</td></tr>`; }).join('') || `<tr><td colspan="3">V skupine zatiaľ nikto nie je.</td></tr>`}
       </table>
       ${addBtn}`);
     bindGroupTabs(); bindYear();
@@ -142,7 +142,7 @@ function viewGroups() {
   shell('Skupiny', `${head}
     <p class="hint">Zaškrtnite, keď rodič <b>zaplatil v hotovosti</b>: <b>${eur(g.monthly_fee)}</b> = chodil normálne · <b>${eur(CONFIG.SICK_FEE)}</b> = chýbal (aspoň 3/4 mesiaca). Ťuknutím na zaškrtnuté zrušíte. Platby na účet zapisuje správca z výpisu.</p>
     <div class="grid-wrap" id="gw"><table class="grid"><thead><tr><th class="nm">Meno</th>${ths}</tr></thead>
-    <tbody>${rows || '<tr><td colspan="13" class="empty">V skupine nie sú deti.</td></tr>'}</tbody></table></div>
+    <tbody>${rows || '<tr><td colspan="13" class="empty">V skupine zatiaľ nie sú atléti.</td></tr>'}</tbody></table></div>
     <p class="legend"><span class="chip paid">zaplatené</span><span class="chip owe">nezaplatené</span><span class="chip future">ešte nesplatné</span></p>
     ${addBtn}`);
   bindGroupTabs();
@@ -235,14 +235,14 @@ function viewOverview() {
     const due = ch.filter((c) => c.due).reduce((s, c) => s + c.amount, 0);
     return { g, n: ms.length, due, debt: sumDebt(ch) };
   });
-  const t = rows.reduce((a, r) => ({ n: a.n + r.n, debt: a.debt + r.debt }), { n: 0, debt: 0 });
+  const t = rows.reduce((a, r) => ({ n: a.n + (isStaff(r.g) ? 0 : r.n), staff: a.staff + (isStaff(r.g) ? r.n : 0), debt: a.debt + r.debt }), { n: 0, staff: 0, debt: 0 }); // atléti bez Vedenia/trénerov
   const pays = S.data.payments;
   const cash = pays.filter((p) => p.method === 'cash').reduce((s, p) => s + Number(p.amount), 0);
   const bank = pays.filter((p) => p.method === 'transfer').reduce((s, p) => s + Number(p.amount), 0);
   const debtors = activeMembers().map((m) => ({ m, d: sumDebt(chargesOf(m)) })).filter((x) => x.d > 0).sort((a, b) => b.d - a.d);
   shell('Prehľad klubu', `
-    <div class="kpis"><div><small>Aktívne deti</small><b>${t.n}</b></div><div><small>Prijaté ${S.year}</small><b>${eur(cash + bank)}</b><small>účet ${eur(bank)} · hotovosť ${eur(cash)}</small></div><div class="owe"><small>Dlhy k dnešku</small><b>${eur(t.debt)}</b></div></div>
-    <table class="tbl"><tr><th>Skupina</th><th>Detí</th><th>Splatné</th><th>Dlh</th></tr>
+    <div class="kpis"><div><small>Aktívni atléti</small><b>${t.n}</b>${t.staff ? `<small>+ ${t.staff} vedenie/tréneri</small>` : ''}</div><div><small>Prijaté ${S.year}</small><b>${eur(cash + bank)}</b><small>účet ${eur(bank)} · hotovosť ${eur(cash)}</small></div><div class="owe"><small>Dlhy k dnešku</small><b>${eur(t.debt)}</b></div></div>
+    <table class="tbl"><tr><th>Skupina</th><th>Členov</th><th>Splatné</th><th>Dlh</th></tr>
     ${rows.map((r) => `<tr><td>${esc(r.g.name)}</td><td>${r.n}</td><td>${eur(r.due)}</td><td class="${r.debt ? 'owe' : ''}">${eur(r.debt)}</td></tr>`).join('')}</table>
     <h3>Dlžníci</h3>
     <ul class="list">${debtors.map(({ m, d }) => `<li class="card link"><a href="#/clen/${m.id}"><span class="name">${esc(memberName(m))}</span><span class="debt owe">${eur(d)}</span><div class="muted">${esc(groupOf(m)?.name)}</div></a></li>`).join('') || '<li class="empty">Nikto nedlhuje.</li>'}</ul>
@@ -342,10 +342,10 @@ function viewStatement() {
     shell('Výpis z účtu', `
       <section class="card">
         <p>Nahrajte mesačný výpis z účtu klubu (z internet bankingu Poštovej banky / 365.bank) ako <b>CSV</b> alebo <b>XML</b> (camt.053).</p>
-        <p class="muted">Appka nájde prijaté platby a podľa mena dieťaťa v poznámke ich navrhne priradiť. Nič sa nezapíše, kým to nepotvrdíte. Výpis sa nikam neposiela, spracuje sa iba v tomto prehliadači.</p>
+        <p class="muted">Appka nájde prijaté platby a podľa mena atléta v poznámke ich navrhne priradiť. Nič sa nezapíše, kým to nepotvrdíte. Výpis sa nikam neposiela, spracuje sa iba v tomto prehliadači.</p>
         <label class="btn primary file">Vybrať súbor výpisu<input type="file" id="stfile" accept=".csv,.xml,.txt,text/csv,text/xml,application/xml" hidden></label>
       </section>
-      <p class="muted small">Rodičia píšu do poznámky k platbe <b>meno, priezvisko a rok narodenia</b> dieťaťa, napr. „Ema Nováková 2019“. Za súrodencov stačí oboch v jednej poznámke. Presný text je pri každom dieťati na jeho karte.</p>`, { back: 'prehlad' });
+      <p class="muted small">Rodičia píšu do poznámky k platbe <b>meno, priezvisko a rok narodenia</b> atléta, napr. „Ema Nováková 2019“. Za súrodencov stačí oboch v jednej poznámke. Presný text je pri každom atlétovi na jeho karte.</p>`, { back: 'prehlad' });
     $('#stfile').onchange = async (e) => {
       const f = e.target.files[0]; if (!f) return;
       try {
@@ -389,7 +389,7 @@ function viewStatement() {
   shell('Výpis z účtu', `
     <p class="muted">${esc(st.name)} · prijatých platieb: ${st.rows.length} · zapisuje sa do roku <b>${S.year}</b></p>
     ${sec('Spárované (meno, priezvisko, rok narodenia)', sure)}
-    ${sec('Na kontrolu', check, 'Meno sa našlo iba čiastočne. Skontrolujte dieťa a zaškrtnite Zapísať.')}
+    ${sec('Na kontrolu', check, 'Meno sa našlo iba čiastočne. Skontrolujte atléta a zaškrtnite Zapísať.')}
     ${sec('Nespárované', none, 'Meno sa nenašlo. Ak viete, komu platba patrí, vyberte atléta.')}
     ${done.length ? `<p class="muted">Už zapísané skôr: ${done.length} ${done.length === 1 ? 'platba' : 'platby'} (preskočené).</p>` : ''}
     <div class="btns sticky"><button class="primary" id="stsave" ${n ? '' : 'disabled'}>Zapísať označené (${n})</button><button id="stnew">Iný výpis</button></div>`, { back: 'prehlad' });
@@ -441,7 +441,7 @@ function viewSettings() {
       <li><a href="#/kody">Kódy skupín</a></li>
       <li><a href="#/historia">História zmien</a></li></ul>
     ${api.mode === 'demo' ? '<div class="btns"><button class="danger" id="reset">Obnoviť ukážkové dáta</button></div>' : ''}
-    <p class="muted small">Príspevky ${CONFIG.CLUB_NAME}, platby na účet ${esc(fmtIban(club().iban))}. Chýbal aspoň 3/4 mesiaca = ${eur(CONFIG.SICK_FEE)}, iba pri mesačnej platbe. Nové dieťa počas roka platí mesačne.</p>`);
+    <p class="muted small">Príspevky ${CONFIG.CLUB_NAME}, platby na účet ${esc(fmtIban(club().iban))}. Chýbal aspoň 3/4 mesiaca = ${eur(CONFIG.SICK_FEE)}, iba pri mesačnej platbe. Nový atlét počas roka platí mesačne.</p>`);
   const r = $('#reset');
   if (r) r.onclick = async () => { api.resetDemo(); await api.signIn('admin', '000000'); S.data = await api.load(S.year); go('skupiny'); toast('Ukážka obnovená'); };
 }
@@ -460,7 +460,7 @@ function viewAccount() {
     <form id="acc" class="card form">
       <label>IBAN <input name="iban" value="${esc(fmtIban(c.iban))}" autocomplete="off" inputmode="text" required></label>
       <label>Názov účtu <input name="account_name" value="${esc(c.account_name || '')}" placeholder="napr. AC Stavbár Nitra"></label>
-      <p class="muted small">Zobrazí sa pri každom dieťati spolu s textom do poznámky k platbe, aby ho tréneri mohli poslať rodičom.</p>
+      <p class="muted small">Zobrazí sa pri každom atlétovi spolu s textom do poznámky k platbe, aby ho tréneri mohli poslať rodičom.</p>
       <div class="btns"><button class="primary">Uložiť</button></div>
     </form>
     ${c.missing ? '<p class="small owe">V databáze ešte nie je spustená aktualizácia 4 (účet klubu), zatiaľ sa používa pôvodný IBAN.</p>' : ''}`, { back: 'nastavenia' });
@@ -580,7 +580,7 @@ function viewMemberEdit(idStr) {
     let h = '';
     if (!canMonthly(g)) h = `Skupina ${g.name} platí iba ročne (${eur(g.annual_fee)}).`;
     else if (!canAnnual(g)) h = 'Skupina platí iba mesačne.';
-    else if (fd.get('plan') === 'annual' && joinedMidYear(tmp, S.year)) h = 'Nové dieťa počas roka bežne platí mesačne. Ročne nastavte, iba ak naozaj zaplatilo celý rok.';
+    else if (fd.get('plan') === 'annual' && joinedMidYear(tmp, S.year)) h = 'Nový atlét počas roka bežne platí mesačne. Ročne nastavte, iba ak naozaj zaplatil celý rok.';
     if (admin && !canMonthly(g) && joinedMidYear(tmp, S.year)) h += ' Prišlo počas roka: ak má platiť menej, vyplňte inú ročnú sumu.';
     const ph = $('#planhint'); if (ph) ph.textContent = h;
   };
@@ -645,7 +645,7 @@ function viewGroupSettings() {
 async function viewAudit() {
   shell('História zmien', '<p class="muted">Načítavam…</p>', { back: 'nastavenia' });
   const log = await api.auditLog();
-  const T = { payments: 'úhrada', month_marks: 'zaškrtnutie', members: 'dieťa', groups: 'skupina' };
+  const T = { payments: 'úhrada', month_marks: 'zaškrtnutie', members: 'atlét', groups: 'skupina' };
   const A = { INSERT: 'pridané', UPDATE: 'zmenené', DELETE: 'zmazané' };
   const nm = (mid) => { const m = S.data.members.find((x) => x.id === mid); return m ? memberName(m) + ', ' : ''; };
   const desc = (r) => {

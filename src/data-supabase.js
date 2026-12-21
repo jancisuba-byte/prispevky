@@ -26,13 +26,14 @@ export async function loginOptions(club) {
   const groups = ok(await q);
   return [
     ...groups.filter((g) => g.login_email).map((g) => ({ id: g.login_email, label: g.name, sub: g.age_label })),
-    { id: club ? await clubLogin(club.slug) : CONFIG.ADMIN_EMAIL, label: 'Správca klubu', admin: true },
+    { id: club ? await clubLogin(club.slug).catch(() => CONFIG.ADMIN_EMAIL) : CONFIG.ADMIN_EMAIL, label: 'Správca klubu', admin: true },
   ];
 }
 /** Prihlasovací účet správcu podľa názvu klubu; null = správca sa prihlasuje svojím e-mailom. */
 export async function clubLogin(nameOrSlug) {
   const r = await sb.rpc('club_login', { p_club: nameOrSlug });
-  return r.error ? null : r.data || null;
+  if (r.error) throw new Error('V databáze chýba aktualizácia 8. Zatiaľ sa prihláste e-mailom správcu (spravca@prispevky.acstavbar.sk).');
+  return r.data || null;
 }
 /** Registrácia nového klubu; vráti jeho skratku (slug). */
 export async function registerClub(c) {

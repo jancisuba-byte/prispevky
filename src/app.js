@@ -729,7 +729,7 @@ function viewLanding(list) {
   const findClub = (q) => {
     q = String(q).trim();
     const fromLink = (q.match(/[?&]klub=([^&#\s]+)/) || [])[1];
-    return list.find((x) => (fromLink && x.slug === decodeURIComponent(fromLink)) || x.slug === q.toLowerCase() || norm(x.name) === norm(q));
+    return (list || []).find((x) => (fromLink && x.slug === decodeURIComponent(fromLink)) || x.slug === q.toLowerCase() || norm(x.name) === norm(q));
   };
   $('#adm').onsubmit = async (e) => {
     e.preventDefault();
@@ -738,8 +738,8 @@ function viewLanding(list) {
     let email = who.includes('@') ? who.toLowerCase() : null;
     if (!email) {
       const c = findClub(who);
-      if (!c) return toast('Klub sa nenašiel. Zadajte presný názov klubu alebo e-mail správcu.', true);
-      email = await api.clubLogin(c.slug);
+      if (!c) return toast(list ? 'Klub sa nenašiel. Zadajte presný názov klubu alebo e-mail správcu.' : 'V databáze chýba aktualizácia 7. Zatiaľ sa prihláste e-mailom správcu.', true);
+      try { email = await api.clubLogin(c.slug); } catch (err) { return toast(err.message, true); }
       if (!email) return toast('Správca tohto klubu sa prihlasuje svojím e-mailom.', true);
     }
     try {

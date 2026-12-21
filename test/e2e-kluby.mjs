@@ -31,7 +31,12 @@ await p.click('[data-i="0"]'); await w(); await p.type('#code', '121212'); await
 console.log('tréner Juniori:', await p.$eval('.ghead', (e) => e.innerText.replace(/\n/g, ' ')));
 await p.click('#out'); await w();
 await p.click('#home'); await w();
-console.log('úvod si pamätá:', await p.$eval('#cont', (e) => e.innerText).catch(() => '-'));
+console.log('úvod predvyplní:', await p.$eval('#adm [name=club]', (e) => e.value));
+await p.$eval('#adm [name=club]', (e) => (e.value = '')); await p.type('#adm [name=club]', 'AC Stavbár Nitra'); await p.type('#adm [name=code]', '111111'); await p.click('#adm button'); await w();
+console.log('zlý kód:', await p.$eval('.toast', (e) => e.innerText).catch(() => '-'));
+await p.$eval('#adm [name=code]', (e) => (e.value = '')); await p.type('#adm [name=code]', '000000'); await p.click('#adm button'); await w();
+console.log('správca z úvodu:', await p.$eval('.brand b', (e) => e.innerText), (await p.$$eval('.atabs a', (x) => x.length)) > 0);
+await w(5300); await p.click('#out'); await w(); await p.click('#home'); await w();
 await p.type('#find [name=q]', 'ac stavbar nitra'); await p.click('#find button'); await w();
 console.log('AC prihlásenie:', (await main()).slice(0, 80));
 await p.click('.adm'); await w(); await p.type('#code', '000000'); await p.click('#cf .primary'); await w();

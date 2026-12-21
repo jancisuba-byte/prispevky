@@ -718,19 +718,35 @@ function viewLanding(list) {
       <li>Správca nahrá výpis z účtu a appka platby priradí sama.</li>
       <li>Hneď vidno, kto má zaplatené a kto dlží.</li>
     </ul>
-    ${last ? `<div class="btns col"><button class="primary" id="cont">Pokračovať do klubu ${esc(last.name)}</button></div>` : ''}
-    <form id="find" class="form card"><b>Prihlásiť sa do klubu</b>
-      <label>Presný názov klubu alebo odkaz od správcu <input name="q" required autocomplete="organization"></label>
-      <button class="${last ? '' : 'primary'}">Pokračovať</button></form>
+    <form id="adm" class="form card"><b>Prihlásenie klubu (správca)</b>
+      <label>Názov klubu <input name="club" required autocomplete="organization" value="${esc(last ? last.name : '')}"></label>
+      <label>Kód správcu <input name="code" type="password" inputmode="numeric" required autocomplete="current-password"></label>
+      <button class="primary">Prihlásiť sa</button></form>
+    <form id="find" class="form card"><b>Som tréner</b>
+      <label>Názov klubu alebo odkaz od správcu <input name="q" required autocomplete="organization"></label>
+      <button>Vybrať skupinu</button></form>
     ${api.registerClub ? `<section class="card"><b>Nový klub?</b><p class="muted small">Registrácia je zadarmo a hneď. Vyplníte názov klubu, IBAN a kód správcu.</p>
       <button id="reg">+ Zaregistrovať klub</button></section>` : ''}
-    ${api.mode === 'demo' ? '<div class="demo">Ukážka: zadajte „AC Stavbár Nitra“.</div>' : ''}</div>`;
-  if ($('#cont')) $('#cont').onclick = () => { S.loginClub = last.slug; viewLogin(); };
+    ${api.mode === 'demo' ? '<div class="demo">Ukážka: klub „AC Stavbár Nitra“, kód správcu 000000.</div>' : ''}</div>`;
+  const findClub = (q) => {
+    q = String(q).trim();
+    const fromLink = (q.match(/[?&]klub=([^&#\s]+)/) || [])[1];
+    return list.find((x) => (fromLink && x.slug === decodeURIComponent(fromLink)) || x.slug === q.toLowerCase() || norm(x.name) === norm(q));
+  };
+  $('#adm').onsubmit = async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const c = findClub(fd.get('club'));
+    if (!c) return toast('Klub sa nenašiel. Zadajte presný názov klubu.', true);
+    try {
+      await api.signIn(c.admin_email, String(fd.get('code')));
+      remember(c.slug); S.loginClub = c.slug; S.groupId = null; S.scroll = null; S.route = 'skupiny';
+      await boot();
+    } catch { toast('Nesprávny názov klubu alebo kód.', true); }
+  };
   $('#find').onsubmit = (e) => {
     e.preventDefault();
-    const q = String(new FormData(e.target).get('q')).trim();
-    const fromLink = (q.match(/[?&]klub=([^&#\s]+)/) || [])[1];
-    const c = list.find((x) => (fromLink && x.slug === decodeURIComponent(fromLink)) || x.slug === q.toLowerCase() || norm(x.name) === norm(q));
+    const c = findClub(new FormData(e.target).get('q'));
     if (!c) return toast('Klub sa nenašiel. Zadajte presný názov klubu alebo odkaz od správcu.', true);
     S.loginClub = c.slug; viewLogin();
   };

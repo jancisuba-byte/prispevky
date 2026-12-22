@@ -176,3 +176,8 @@ button.link { background:none; border:0; color:var(--blue); text-decoration:unde
 .yr { color:var(--muted, #6b7280); font-weight:400; font-size:.85em; }
 .grid th.nm small.yr { font-weight:400; margin-top:0; }
 .rgrp { margin-top:12px; } .rgrp > b { display:block; margin:0 0 4px 4px; }
+.entries li { padding:10px 12px; }
+.entries .ent { display:flex; align-items:center; gap:8px; }
+.entries .disc { width:100%; margin-top:6px; font-size:15px; padding:8px 10px; border:1px solid var(--line); border-radius:8px; }
+.entries .disc.saved { border-color:var(--ok); background:var(--okbg); }
+.entries .disc-ro { margin-top:4px; }

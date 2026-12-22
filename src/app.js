@@ -3,6 +3,7 @@ import { CONFIG } from './config.js';
 import { MONTHS, ANNUAL, chargesFor, sumDebt, planFor, canMonthly, canAnnual, joinedMidYear, eur } from './fees.js';
 import { readText, parseStatement, matchMembers, allocate, norm } from './statement.js';
 import { readTable, parseRoster, checkBirthNumber } from './roster.js';
+import { makeXlsx } from './xlsx.js';
 import sportovci from '../public/sportovci.svg'; // pozadie úvodnej stránky (vlastné siluety)
 
 let api; // dátová vrstva (demo alebo supabase)
@@ -691,6 +692,22 @@ function viewRaceEdit(arg) {
     act(async () => { await api.deleteRace(r.id); S.route = 'preteky'; }, 'Pretek je zmazaný');
   };
 }
+function exportRace(r, entered, entryOf) {
+  const rows = [
+    [`${r.name}${r.race_date ? ` – ${fmtDate(r.race_date)}` : ''}${r.place ? `, ${r.place}` : ''} (${raceYears(r)})`],
+    [`Klub: ${clubName()}`],
+    [],
+    ['P. č.', 'Priezvisko', 'Meno', 'Dátum narodenia', 'Ročník', 'Skupina', 'Disciplíny'],
+    ...entered.map((m, i) => [i + 1, m.last_name, m.first_name, m.birth_date ? fmtDate(m.birth_date) : '', Number(byear(m)) || '', groupOf(m)?.name || '', entryOf(m.id)?.disciplines || '']),
+  ];
+  const data = makeXlsx(rows, { sheet: r.name, widths: [6, 18, 14, 16, 8, 16, 40], header: 3 });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([data], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+  a.download = `${slugFile(r.name)}${r.race_date ? `-${r.race_date}` : ''}.xlsx`; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  toast('Súbor je stiahnutý – pošlite ho vedeniu.');
+}
+const slugFile = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'pretek';
 function viewRace(id) {
   const r = S.data.races?.find((x) => x.id === id);
   if (!r) return shell('Pretek', '<p class="empty">Pretek sa nenašiel.</p>', { back: 'preteky' });
@@ -699,6 +716,7 @@ function viewRace(id) {
   const canEdit = (m) => admin || S.data.me.groupIds.includes(m.group_id);
   const byName = (a, b) => a.last_name.localeCompare(b.last_name, 'sk') || a.first_name.localeCompare(b.first_name, 'sk');
   const entered = S.data.members.filter((m) => inRace.has(m.id)).sort(byName);
+  const entryOf = (mid) => S.data.entries.find((e) => e.race_id === id && e.member_id === mid);
   const others = inRace.size - entered.length; // atléti iných skupín, ktorých tréner nevidí
   const pool = S.data.members.filter((m) => !inRace.has(m.id) && canEdit(m) && !isStaff(groupOf(m)) && (!m.left_on || m.left_on >= today()));
   const fit = pool.filter((m) => raceFits(r, m)).sort(byName);
@@ -714,15 +732,27 @@ function viewRace(id) {
       ${canEditRace(r) ? `<a class="btn" href="#/pretek-edit/${r.id}">Upraviť pretek</a>` : ''}
     </section>
     <h3>Prihlásení (${inRace.size})</h3>
-    <ul class="picks">${entered.map((m) => `<li><label><span style="flex:1"><b>${esc(memberName(m))}</b>${yearTag(m)} <span class="muted small">${esc(groupOf(m)?.name || '')}</span></span>
-      ${canEdit(m) ? `<button class="link" data-rm="${m.id}" aria-label="Odobrať">✕ odobrať</button>` : ''}</label></li>`).join('') || '<li class="empty">Zatiaľ nikto.</li>'}</ul>
+    <ul class="picks entries">${entered.map((m) => { const d = entryOf(m.id)?.disciplines || ''; return `<li><div class="ent"><span style="flex:1"><b>${esc(memberName(m))}</b>${yearTag(m)} <span class="muted small">${esc(groupOf(m)?.name || '')}</span></span>
+      ${canEdit(m) ? `<button class="link" data-rm="${m.id}" aria-label="Odobrať">✕ odobrať</button>` : ''}</div>
+      ${canEdit(m) ? `<input class="disc" data-disc="${m.id}" placeholder="Disciplíny, napr. 60 m, skok do diaľky" value="${esc(d)}" aria-label="Disciplíny – ${esc(memberName(m))}">` : d ? `<div class="muted small disc-ro">${esc(d)}</div>` : ''}</li>`; }).join('') || '<li class="empty">Zatiaľ nikto.</li>'}</ul>
     ${others > 0 ? `<p class="muted small">+ ${others} z iných skupín.</p>` : ''}
+    ${entered.length ? '<div class="btns"><button id="rexp">⬇ Export do Excelu</button></div>' : ''}
     <h3>Pridať atlétov</h3>
     <p class="muted small">Ponúkame iba atlétov, ktorí spĺňajú ${raceYears(r)}.${noYear ? ` ${noYear} ${noYear === 1 ? 'atlét nemá' : 'atléti nemajú'} zadaný rok narodenia, preto ich tu nevidno.` : ''}</p>
     ${fit.length > 8 ? `<input class="search" id="rq" placeholder="Hľadať" value="${esc(S2)}">` : ''}
     <form id="addf">${groups.map((g) => `<div class="rgrp"><b class="small">${esc(g.name)}</b><ul class="picks">${fit.filter((m) => m.group_id === g.id).map((m) => `<li data-n="${esc(memberName(m).toLowerCase())}"><label><input type="checkbox" value="${m.id}"> <span>${esc(memberName(m))}${yearTag(m)}</span></label></li>`).join('')}</ul></div>`).join('') || '<p class="empty">Nikto ďalší nespĺňa ročník.</p>'}
     ${fit.length ? '<div class="btns"><button class="primary" id="addb" disabled>Pridať vybraných</button></div>' : ''}</form>`, { back: 'preteky' });
   app().querySelectorAll('[data-rm]').forEach((b) => (b.onclick = (e) => { e.preventDefault(); act(() => api.removeEntry(id, Number(b.dataset.rm)), 'Odobraté'); }));
+  // disciplíny sa uložia po opustení poľa (bez prekreslenia, aby sa dalo písať ďalej)
+  app().querySelectorAll('[data-disc]').forEach((inp) => {
+    inp.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); inp.blur(); } };
+    inp.onchange = async () => {
+      const mid = Number(inp.dataset.disc), v = inp.value.trim();
+      try { await api.setDisciplines(id, mid, v); const en = entryOf(mid); if (en) en.disciplines = v; inp.classList.add('saved'); setTimeout(() => inp.classList.remove('saved'), 1200); toast('Disciplíny uložené'); }
+      catch (err) { toast(err.message || String(err), true); }
+    };
+  });
+  if ($('#rexp')) $('#rexp').onclick = () => exportRace(r, entered, entryOf);
   const form = $('#addf'), btn = $('#addb');
   const count = () => { const n = form.querySelectorAll('input:checked').length; if (btn) { btn.disabled = !n; btn.textContent = n ? `Pridať vybraných (${n})` : 'Pridať vybraných'; } };
   form.onchange = count;

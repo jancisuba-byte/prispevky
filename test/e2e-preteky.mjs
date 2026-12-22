@@ -37,5 +37,13 @@ console.log('správca zoznam:', (await p.$$eval('.list .name', (x) => x.map((e) 
 await p.click('.list a'); await w();
 console.log('správca prihlásení:', await p.$$eval('.picks li b', (x) => x.map((e) => e.innerText).join(', ')));
 console.log('správca ponuka:', await p.$$eval('#addf li', (x) => x.map((e) => e.innerText.trim()).join(', ')));
+console.log('disciplíny Jakub:', await p.$$eval('[data-disc]', (x) => x.map((e) => e.value).join(' / ')));
+const inp = await p.$('[data-disc]'); await inp.click({ clickCount: 3 }); await inp.type('100 m, guľa'); await p.keyboard.press('Enter'); await w(600);
+console.log('uložené:', await toast());
+await w(5300); await tab('Preteky'); await p.click('.list a'); await w();
+console.log('po návrate:', await p.$$eval('[data-disc]', (x) => x.map((e) => e.value).join(' / ')));
+const cdp = await p.createCDPSession(); await cdp.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: '/tmp/dl' });
+await p.click('#rexp'); await w(1500);
+console.log('export:', await toast());
 await p.screenshot({ path: '/tmp/shots/pretek-spravca.png', fullPage: true });
 console.log('CHYBY', errs); await b.close();

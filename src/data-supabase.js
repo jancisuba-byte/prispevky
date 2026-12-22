@@ -86,7 +86,7 @@ export async function load(year) {
   // preteky (aktualizácia 11); bez nej races = null
   const [rc, re] = await Promise.all([
     sb.from('races').select('*').order('race_date', { ascending: true, nullsFirst: false }),
-    sb.from('race_entries').select('race_id,member_id'),
+    sb.from('race_entries').select('*'),
   ]);
   return {
     me: { ...profile, groupIds: tg.map((t) => t.group_id) },
@@ -149,6 +149,11 @@ export async function deleteRace(id) { ok(await sb.from('races').delete().eq('id
 export async function addEntries(race_id, member_ids) {
   const r = await sb.from('race_entries').insert(member_ids.map((member_id) => ({ race_id, member_id })));
   if (r.error) throw raceErr(r.error);
+}
+export async function setDisciplines(race_id, member_id, disciplines) {
+  const r = await sb.from('race_entries').update({ disciplines }).eq('race_id', race_id).eq('member_id', member_id).select('race_id');
+  if (r.error) throw new Error(/disciplines/i.test(r.error.message) ? 'V databáze chýba aktualizácia 12 (disciplíny).' : r.error.message);
+  if (!r.data?.length) throw new Error('Disciplíny sa neuložili (chýba aktualizácia 12 alebo nemáte právo).');
 }
 export async function removeEntry(race_id, member_id) { ok(await sb.from('race_entries').delete().eq('race_id', race_id).eq('member_id', member_id)); }
 

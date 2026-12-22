@@ -51,7 +51,7 @@ db = db || seed();
 if (!db.races) { // preteky (pribudli neskôr) – ukážkový pretek
   const y = new Date().getFullYear();
   db.races = [{ id: 900, club_id: 1, name: 'Halové majstrovstvá kraja', race_date: `${y + 1}-02-14`, place: 'Nitra', year_from: 2011, year_to: 2014, note: '', created_by: 'admin' }];
-  db.entries = [{ race_id: 900, member_id: 10 }];
+  db.entries = [{ race_id: 900, member_id: 10, disciplines: '60 m, skok do diaľky' }];
 }
 const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { /* bez úložiska ostane ukážka iba v pamäti */ } };
 const log = (table_name, action, new_row) => { db.audit.unshift({ id: ++db.seq, at: new Date().toISOString(), user_id: db.user, table_name, action, new_row }); db.audit = db.audit.slice(0, 200); };
@@ -250,6 +250,10 @@ export async function addEntries(race_id, member_ids) {
   }
   for (const mid of member_ids) if (!db.entries.some((e) => e.race_id === race_id && e.member_id === mid)) db.entries.push({ race_id, member_id: mid });
   persist();
+}
+export async function setDisciplines(race_id, member_id, disciplines) {
+  if (!myMember(member_id)) throw new Error('Nemáte právo.');
+  const e = db.entries.find((x) => x.race_id === race_id && x.member_id === member_id); if (e) e.disciplines = disciplines; persist();
 }
 export async function removeEntry(race_id, member_id) {
   if (!myMember(member_id)) throw new Error('Nemáte právo.');

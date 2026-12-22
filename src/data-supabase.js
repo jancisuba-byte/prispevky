@@ -80,6 +80,7 @@ export async function load(year) {
     settings = st.data || { iban: CONFIG.IBAN, account_name: CONFIG.CLUB_NAME, missing: true };
   }
   // rodné čísla – databáza ich vráti iba správcovi
+  isAdminNow = profile.role === 'admin';
   const pr = profile.role === 'admin' ? await sb.from('member_private').select('member_id,birth_number') : { data: [] };
   const privateData = Object.fromEntries((pr.data || []).map((x) => [x.member_id, x.birth_number]));
   return {
@@ -110,7 +111,14 @@ async function save(table, row) {
   if (row.id) return ok(await sb.from(table).update(strip(row)).eq('id', row.id).select().single());
   return ok(await sb.from(table).insert(strip(row)).select().single());
 }
-export const saveMember = (m) => save('members', m);
+let isAdminNow = false;
+export async function saveMember(m) {
+  try { return await save('members', m); }
+  catch (e) {
+    if (m.id && !isAdminNow && /0 rows|no\) rows|multiple|coerce/i.test(e.message)) throw new Error('V databáze chýba aktualizácia 10 (tréner upravuje atlétov). Spustite ju v SQL Editore.');
+    throw e;
+  }
+}
 export async function addMembers(rows) {
   const clean = rows.map(({ birth_number, ...r }) => r);
   const ins = ok(await sb.from('members').insert(clean).select('id'));
@@ -121,7 +129,10 @@ export async function addMembers(rows) {
 export async function setBirthNumber(member_id, birth_number, isNew) {
   if (!birth_number) { if (!isNew) ok(await sb.from('member_private').delete().eq('member_id', member_id)); return; }
   if (isNew) ok(await sb.from('member_private').insert({ member_id, birth_number }));
-  else ok(await sb.from('member_private').upsert({ member_id, birth_number, updated_at: new Date().toISOString() }));
+  else if (!isAdminNow) {
+    const r = await sb.rpc('trainer_set_birth_number', { mid: member_id, bn: birth_number });
+    if (r.error) throw new Error(/function|schema cache/i.test(r.error.message) ? 'V databáze chýba aktualizácia 10 (tréner dopĺňa údaje).' : r.error.message);
+  } else ok(await sb.from('member_private').upsert({ member_id, birth_number, updated_at: new Date().toISOString() }));
 }
 export const saveGroup = (g) => save('groups', g);
 

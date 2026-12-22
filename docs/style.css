@@ -173,3 +173,5 @@ button.link { background:none; border:0; color:var(--blue); text-decoration:unde
 .landing .card > b { text-align:center; font-size:18px; }
 .landing .card p { text-align:center; margin:0; }
 .landing .demo { border-radius:10px; text-align:center; }
+.yr { color:var(--muted, #6b7280); font-weight:400; font-size:.85em; }
+.grid th.nm small.yr { font-weight:400; margin-top:0; }

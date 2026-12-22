@@ -186,7 +186,14 @@ function save(table, row) {
 export async function saveMember(m) {
   const u = me();
   if (u.role !== 'admin') {
-    if (m.id || !u.groupIds.includes(m.group_id)) throw new Error('Tréner môže pridať atléta iba do svojej skupiny.');
+    if (!u.groupIds.includes(m.group_id)) throw new Error('Tréner môže pridať a upraviť atléta iba vo svojej skupine.');
+    if (m.id) {
+      const old = db.members.find((x) => x.id === m.id);
+      if (!old || !u.groupIds.includes(old.group_id)) throw new Error('Tréner upravuje iba atlétov svojej skupiny.');
+      const i = db.members.indexOf(old);
+      db.members[i] = { ...old, ...m, left_on: old.left_on, annual_amount: old.annual_amount }; // ukončenie a sumu mení iba správca
+      log('members', 'UPDATE', db.members[i]); persist(); return db.members[i];
+    }
     const n = { ...m, id: ++db.seq }; db.members.push(n); log('members', 'INSERT', n); persist(); return n;
   }
   return save('members', m);
@@ -202,10 +209,9 @@ export async function addMembers(rows) {
   persist();
 }
 export async function setBirthNumber(member_id, birth_number, isNew) {
-  if (!isNew && me().role !== 'admin') throw new Error('Rodné číslo mení iba správca.');
   if (!myMember(member_id)) throw new Error('Nemáte právo.');
   db.private = db.private || {};
-  if (birth_number) db.private[member_id] = birth_number; else if (!isNew) delete db.private[member_id];
+  if (birth_number) db.private[member_id] = birth_number; else if (!isNew && me().role === 'admin') delete db.private[member_id];
   persist();
 }
 export const saveGroup = async (g) => save('groups', g);

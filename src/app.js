@@ -17,6 +17,8 @@ const isAdmin = () => S.data?.me?.role === 'admin';
 // ---------- odvodené údaje ----------
 const groupOf = (m) => S.data.groups.find((g) => g.id === m.group_id);
 const memberName = (m) => `${m.first_name} ${m.last_name}`;
+const byear = (m) => m.birth_year || (m.birth_date ? String(m.birth_date).slice(0, 4) : '');
+const yearTag = (m) => (byear(m) ? ` <span class="yr">${esc(byear(m))}</span>` : ''); // rok narodenia pri mene
 const club = () => S.data?.settings || { iban: CONFIG.IBAN, account_name: CONFIG.CLUB_NAME };
 const clubName = () => S.data?.club?.name || CONFIG.CLUB_NAME;
 const fmtIban = (v) => String(v || '').replace(/\s/g, '').replace(/(.{4})/g, '$1 ').trim();
@@ -107,13 +109,13 @@ function viewGroups() {
     const on = planFor(m, g, S.year) === 'annual' && c[0]?.paid;
     return `<label class="yr ${on ? 'on' : ''}" title="Zaplatené na celý rok ${S.year}"><input type="checkbox" data-yr="${m.id}" ${on ? 'checked' : ''}> celý rok</label>`;
   };
-  const nameCell = (m) => { const d = sumDebt(chargesOf(m)); return `<th class="nm" scope="row"><a href="#/clen/${m.id}">${esc(m.first_name)}<br>${esc(m.last_name)}</a>${d ? `<small class="owe">dlh ${eur(d)}</small>` : ''}${yearBox(m)}</th>`; };
+  const nameCell = (m) => { const d = sumDebt(chargesOf(m)); return `<th class="nm" scope="row"><a href="#/clen/${m.id}">${esc(m.first_name)}<br>${esc(m.last_name)}</a>${byear(m) ? `<small class="yr">nar. ${esc(byear(m))}</small>` : ''}${d ? `<small class="owe">dlh ${eur(d)}</small>` : ''}${yearBox(m)}</th>`; };
   const bindYear = () => app().querySelectorAll('[data-yr]').forEach((b) => (b.onchange = () => act(() => api.setAnnualPaid(Number(b.dataset.yr), S.year, b.checked), b.checked ? 'Zaplatené na celý rok' : 'Ročná platba zrušená')));
 
   if (!canMonthly(g)) {
     shell('Skupiny', `${head}
       <table class="tbl"><tr><th>Meno</th><th>Zaplatené</th><th>Ročne ${S.year}</th></tr>
-      ${members.map((m) => { const c = chargesOf(m)[0]; return `<tr><td><a href="#/clen/${m.id}">${esc(memberName(m))}</a></td><td>${yearBox(m)}</td><td class="st ${chipClass(c)}">${eur(c.amount)} – ${c.paid ? `zaplatené (${howPaid(m, c.month)})` : c.paidAmount ? `zaplatené ${eur(c.paidAmount)} (${howPaid(m, c.month)})` : 'nezaplatené'}</td></tr>`; }).join('') || `<tr><td colspan="3">V skupine zatiaľ nikto nie je.</td></tr>`}
+      ${members.map((m) => { const c = chargesOf(m)[0]; return `<tr><td><a href="#/clen/${m.id}">${esc(memberName(m))}</a>${yearTag(m)}</td><td>${yearBox(m)}</td><td class="st ${chipClass(c)}">${eur(c.amount)} – ${c.paid ? `zaplatené (${howPaid(m, c.month)})` : c.paidAmount ? `zaplatené ${eur(c.paidAmount)} (${howPaid(m, c.month)})` : 'nezaplatené'}</td></tr>`; }).join('') || `<tr><td colspan="3">V skupine zatiaľ nikto nie je.</td></tr>`}
       </table>
       ${addBtn}`);
     bindGroupTabs(); bindYear();
@@ -185,7 +187,7 @@ function viewMember(id) {
       ${m.email ? `<div>${esc(m.email)}</div>` : ''}
       ${m.note ? `<div class="muted">${esc(m.note)}</div>` : ''}
       <div class="small">Platba na účet ${esc(fmtIban(club().iban))}${club().account_name ? ` (${esc(club().account_name)})` : ''}, do poznámky: <b>${esc(payNote(m))}</b></div>
-      ${isAdmin() ? `<a class="btn" href="#/clen-edit/${m.id}">Upraviť</a>` : ''}
+      ${isAdmin() || myGroups().some((x) => x.id === m.group_id) ? `<a class="btn" href="#/clen-edit/${m.id}">Upraviť / doplniť údaje</a>` : ''}
     </section>
     <h3>Príspevky ${S.year} · dlh ${eur(sumDebt(ch))}</h3>
     <div class="chips">${ch.map((c) => `<span class="chip ${chipClass(c)}" title="${esc(c.label)}">${c.month === ANNUAL ? `Rok ${eur(c.amount)}` : `${MONTHS[c.month - 1]} ${eur(c.amount)}`}${c.paidAmount ? `<small>${howPaid(m, c.month)}</small>` : ''}</span>`).join('') || '<span class="muted">V tomto roku nebol členom.</span>'}</div>
@@ -247,7 +249,7 @@ function viewOverview() {
     <table class="tbl"><tr><th>Skupina</th><th>Členov</th><th>Splatné</th><th>Dlh</th></tr>
     ${rows.map((r) => `<tr><td>${esc(r.g.name)}</td><td>${r.n}</td><td>${eur(r.due)}</td><td class="${r.debt ? 'owe' : ''}">${eur(r.debt)}</td></tr>`).join('')}</table>
     <h3>Dlžníci</h3>
-    <ul class="list">${debtors.map(({ m, d }) => `<li class="card link"><a href="#/clen/${m.id}"><span class="name">${esc(memberName(m))}</span><span class="debt owe">${eur(d)}</span><div class="muted">${esc(groupOf(m)?.name)}</div></a></li>`).join('') || '<li class="empty">Nikto nedlhuje.</li>'}</ul>
+    <ul class="list">${debtors.map(({ m, d }) => `<li class="card link"><a href="#/clen/${m.id}"><span class="name">${esc(memberName(m))}${yearTag(m)}</span><span class="debt owe">${eur(d)}</span><div class="muted">${esc(groupOf(m)?.name)}</div></a></li>`).join('') || '<li class="empty">Nikto nedlhuje.</li>'}</ul>
     <div class="btns"><a class="btn primary" href="#/vypis">Nahrať výpis z účtu</a><button id="csv">Stiahnuť úhrady (CSV pre hospodárku)</button></div>`);
   $('#csv').onclick = exportCsv;
 }
@@ -534,7 +536,7 @@ function viewMembersAdmin(staff = false) {
     <a class="btn primary" href="#/clen-edit/${staff ? 'new-staff' : 'new'}">${staff ? '+ Nový tréner / člen vedenia' : '+ Nový atlét'}</a>
     <input class="search" id="q" placeholder="Hľadať" value="${esc(S.q)}">
     <div class="seg pf">${[['all', `Všetci (${list.length})`], ['ok', `✓ Zaplatené (${nOk})`], ['owe', `Nezaplatené (${nOwe})`]].map(([k, l]) => `<button data-pf="${k}" class="${f === k ? 'on' : ''}">${l}</button>`).join('')}</div>
-    <ul class="list">${shown.map((m) => `<li class="card link"><a href="#/clen/${m.id}"><span class="name">${esc(memberName(m))}</span>
+    <ul class="list">${shown.map((m) => `<li class="card link"><a href="#/clen/${m.id}"><span class="name">${esc(memberName(m))}${yearTag(m)}</span>
       <span class="muted">${esc(groupOf(m)?.name || 'bez skupiny')}${m.left_on ? ` · ukončil ${esc(m.left_on)}` : ''}</span>
       ${payLine(m)}</a></li>`).join('') || '<li class="empty">Zatiaľ nikto.</li>'}</ul>`);
   app().querySelectorAll('[data-pf]').forEach((b) => (b.onclick = () => { S.payFilter = b.dataset.pf; viewMembersAdmin(staff); }));
@@ -545,10 +547,10 @@ function viewMembersAdmin(staff = false) {
 function viewMemberEdit(idStr) {
   const isNew = idStr === 'new' || idStr === 'new-staff';
   const admin = isAdmin();
-  if (!admin && !isNew) return viewGroups(); // tréner môže iba pridať nového člena
   const existing = isNew ? null : S.data.members.find((x) => x.id === Number(idStr));
+  if (!admin && !isNew && !myGroups().some((g) => g.id === existing?.group_id)) return viewGroups(); // tréner upravuje iba svoju skupinu
   const staff = isNew ? idStr === 'new-staff' : isStaff(existing && groupOf(existing));
-  const groups = myGroups().filter((g) => !isNew || isStaff(g) === staff);
+  const groups = myGroups().filter((g) => isStaff(g) === staff || (!isNew && g.id === existing?.group_id));
   const back = admin ? (staff ? 'vedenie' : 'clenovia') : 'skupiny';
   const preferred = groups.some((g) => g.id === S.groupId) ? S.groupId : groups[0]?.id;
   const m = isNew ? { first_name: '', last_name: '', birth_year: '', birth_date: '', address_street: '', address_no: '', address_city: '', address_zip: '', group_id: preferred, parent_name: '', phone: '', email: '', joined_on: today(), left_on: '', plan: 'monthly', plans: {}, annual_amount: '', note: '' }
@@ -563,8 +565,8 @@ function viewMemberEdit(idStr) {
       <label>Priezvisko <input name="last_name" required value="${esc(m.last_name)}"></label></fieldset>
       <label>Dátum narodenia${staff ? '' : ' (dieťa)'} <input name="birth_date" type="date" min="1940-01-01" max="${today()}" value="${esc(m.birth_date || '')}"></label>
       ${!m.birth_date && m.birth_year ? `<p class="muted small">Zatiaľ zadaný iba rok narodenia ${esc(m.birth_year)}.</p>` : ''}
-      ${isNew || admin ? `<label>Rodné číslo${staff ? '' : ' (dieťa)'} <input name="birth_number" inputmode="numeric" placeholder="napr. 130603/1234" autocomplete="off" value="${esc(isNew ? '' : S.data.private?.[m.id] || '')}"></label>
-      <p class="muted small">🔒 Rodné číslo vidí iba správca klubu.${isNew && !admin ? ' Po uložení ho už tréner neuvidí.' : ''}</p>` : ''}
+      <label>Rodné číslo${staff ? '' : ' (dieťa)'} <input name="birth_number" inputmode="numeric" placeholder="${admin || isNew ? 'napr. 130603/1234' : 'doplňte, iba ak chýba alebo je zlé'}" autocomplete="off" value="${esc(admin && !isNew ? S.data.private?.[m.id] || '' : '')}"></label>
+      <p class="muted small">🔒 Rodné číslo vidí iba správca klubu.${!admin ? ' Po uložení ho už tréner neuvidí. Prázdne pole nič nezmaže.' : ''}</p>
       <fieldset><legend>Adresa</legend>
       <div class="row2"><label>Ulica <input name="address_street" value="${esc(m.address_street || '')}"></label>
       <label class="short">Popisné číslo <input name="address_no" value="${esc(m.address_no || '')}"></label></div>
@@ -608,13 +610,14 @@ function viewMemberEdit(idStr) {
         birth_date: birth_date || null, birth_year: birth_date ? Number(birth_date.slice(0, 4)) : (m.birth_year || null),
         address_street: t('address_street'), address_no: t('address_no'), address_city: t('address_city'), address_zip: t('address_zip').replace(/^(\d{3})\s*(\d{2})$/, '$1 $2'),
         group_id: Number(fd.get('group_id')), parent_name: fd.has('parent_name') ? t('parent_name') : (m.parent_name || ''), phone: t('phone'), email: t('email'),
-        joined_on: fd.get('joined_on') || m.joined_on || today(), left_on: fd.get('left_on') || null,
+        joined_on: fd.get('joined_on') || m.joined_on || today(), left_on: fd.has('left_on') ? fd.get('left_on') || null : (m.left_on || null),
         plans: { ...plans, [S.year]: fd.get('plan') || curPlan }, plan: fd.get('plan') || curPlan,
-        annual_amount: fd.get('annual_amount') == null || fd.get('annual_amount') === '' ? null : Number(fd.get('annual_amount')), note: t('note'),
+        annual_amount: !fd.has('annual_amount') ? (m.annual_amount ?? null) : fd.get('annual_amount') === '' ? null : Number(fd.get('annual_amount')), note: t('note'),
       };
       if (!isNew) row.id = m.id;
       const saved = await api.saveMember(row);
-      if (fd.has('birth_number') && (isNew ? bn.value : bn.value !== (S.data.private?.[m.id] || ''))) await api.setBirthNumber(saved.id, bn.value, isNew);
+      if (isNew || !admin) { if (bn.value) await api.setBirthNumber(saved.id, bn.value, isNew); }
+      else if (bn.value !== (S.data.private?.[m.id] || '')) await api.setBirthNumber(saved.id, bn.value, false);
       go(`clen/${saved.id}`);
     }, 'Uložené');
   };

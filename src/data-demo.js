@@ -48,6 +48,11 @@ function seed() {
 
 let db; try { db = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { db = null; }
 db = db || seed();
+if (!db.races) { // preteky (pribudli neskôr) – ukážkový pretek
+  const y = new Date().getFullYear();
+  db.races = [{ id: 900, club_id: 1, name: 'Halové majstrovstvá kraja', race_date: `${y + 1}-02-14`, place: 'Nitra', year_from: 2011, year_to: 2014, note: '', created_by: 'admin' }];
+  db.entries = [{ race_id: 900, member_id: 10 }];
+}
 const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { /* bez úložiska ostane ukážka iba v pamäti */ } };
 const log = (table_name, action, new_row) => { db.audit.unshift({ id: ++db.seq, at: new Date().toISOString(), user_id: db.user, table_name, action, new_row }); db.audit = db.audit.slice(0, 200); };
 const me = () => db.users.find((u) => u.id === db.user);
@@ -131,6 +136,8 @@ export async function load(year) {
     private: u.role === 'admin' ? (db.private || {}) : {},
     marks: db.marks.filter((s) => s.year === year && ids.has(s.member_id)),
     payments: db.payments.filter((p) => p.year === year && ids.has(p.member_id)),
+    races: db.races.filter((r) => r.club_id === u.club_id).sort((a, b) => String(a.race_date || '9').localeCompare(String(b.race_date || '9'))),
+    entries: db.entries.filter((e) => db.races.some((r) => r.id === e.race_id && r.club_id === u.club_id)),
   });
 }
 export async function setMark(member_id, year, month, sick) {
@@ -215,4 +222,37 @@ export async function setBirthNumber(member_id, birth_number, isNew) {
   persist();
 }
 export const saveGroup = async (g) => save('groups', g);
+
+// ---------- preteky ----------
+export async function saveRace(r) {
+  const u = me(), mine = (x) => u.role === 'admin' || x.created_by === u.id;
+  if (r.id) {
+    const i = db.races.findIndex((x) => x.id === r.id && x.club_id === u.club_id); if (i < 0) throw new Error('Nenašiel sa.');
+    if (!mine(db.races[i])) throw new Error('Pretek mení správca alebo ten, kto ho založil.');
+    db.races[i] = { ...db.races[i], ...r }; persist(); return db.races[i];
+  }
+  const n = { ...r, id: ++db.seq, club_id: u.club_id, created_by: u.id }; db.races.push(n); persist(); return n;
+}
+export async function deleteRace(id) {
+  const u = me(), r = db.races.find((x) => x.id === id && x.club_id === u.club_id);
+  if (!r || !(u.role === 'admin' || r.created_by === u.id)) throw new Error('Pretek zmaže správca alebo ten, kto ho založil.');
+  db.races = db.races.filter((r) => !(r.id === id && r.club_id === me().club_id)); db.entries = db.entries.filter((e) => e.race_id !== id); persist();
+}
+export async function addEntries(race_id, member_ids) {
+  const r = db.races.find((x) => x.id === race_id && x.club_id === me().club_id); if (!r) throw new Error('Pretek sa nenašiel.');
+  for (const mid of member_ids) {
+    if (!myMember(mid)) throw new Error('Nemáte právo.');
+    const m = db.members.find((x) => x.id === mid), y = Number(m.birth_year || String(m.birth_date || '').slice(0, 4)) || null;
+    if (r.year_from || r.year_to) {
+      if (!y) throw new Error('Atlét nemá zadaný rok narodenia.');
+      if ((r.year_from && y < r.year_from) || (r.year_to && y > r.year_to)) throw new Error(`Pretek je iba pre ročníky ${r.year_from || '…'} – ${r.year_to || '…'}.`);
+    }
+  }
+  for (const mid of member_ids) if (!db.entries.some((e) => e.race_id === race_id && e.member_id === mid)) db.entries.push({ race_id, member_id: mid });
+  persist();
+}
+export async function removeEntry(race_id, member_id) {
+  if (!myMember(member_id)) throw new Error('Nemáte právo.');
+  db.entries = db.entries.filter((e) => !(e.race_id === race_id && e.member_id === member_id)); persist();
+}
 export async function auditLog() { return structuredClone(db.audit.slice(0, 100)); }

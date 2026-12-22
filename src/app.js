@@ -54,7 +54,8 @@ document.addEventListener('click', (e) => {
 
 // ---------- rámec ----------
 function shell(title, body, { back } = {}) {
-  const adminTabs = [['skupiny', 'Skupiny'], ['prehlad', 'Prehľad'], ['clenovia', 'Atléti'], ['vedenie', 'Vedenie/Tréneri'], ['nastavenia', 'Nastavenia']];
+  const adminTabs = [['skupiny', 'Skupiny'], ['prehlad', 'Prehľad'], ['clenovia', 'Atléti'], ['vedenie', 'Vedenie/Tréneri'], ['preteky', 'Preteky'], ['nastavenia', 'Nastavenia']];
+  const trainerTabs = [['skupiny', 'Moja skupina'], ['preteky', 'Preteky']];
   const top = S.route.split('/')[0];
   app().innerHTML = `
     <header class="top">
@@ -63,7 +64,7 @@ function shell(title, body, { back } = {}) {
       <select id="year" aria-label="Rok">${[S.year - 1, S.year, S.year + 1].map((y) => `<option ${y === S.year ? 'selected' : ''}>${y}</option>`).join('')}</select>
       <button class="logout" id="out">Odhlásiť</button>
     </header>
-    ${isAdmin() ? `<nav class="atabs">${adminTabs.map(([r, l]) => `<a href="#/${r}" class="${top === r ? 'on' : ''}">${l}</a>`).join('')}</nav>` : ''}
+    <nav class="atabs">${(isAdmin() ? adminTabs : trainerTabs).map(([r, l]) => `<a href="#/${r}" class="${top === r || (r === 'preteky' && top.startsWith('pretek')) ? 'on' : ''}">${l}</a>`).join('')}</nav>
     ${api.mode === 'demo' ? '<div class="demo">Ukážkový režim – vymyslené dáta, uložené iba v tomto prehliadači.</div>' : ''}
     <main>${body}</main>`;
   $('#year').onchange = async (e) => { S.year = Number(e.target.value); S.scroll = null; await reload(); };
@@ -623,6 +624,118 @@ function viewMemberEdit(idStr) {
   };
 }
 
+// ---------- preteky ----------
+function raceYears(r) {
+  if (r.year_from && r.year_to) return r.year_from === r.year_to ? `ročník ${r.year_from}` : `ročníky ${r.year_from} – ${r.year_to}`;
+  if (r.year_from) return `ročník ${r.year_from} a mladší`;
+  if (r.year_to) return `ročník ${r.year_to} a starší`;
+  return 'všetky ročníky';
+}
+const canEditRace = (r) => isAdmin() || (r.created_by && r.created_by === S.data.me.id); // správca alebo kto pretek založil
+const raceFits = (r, m) => {
+  if (!r.year_from && !r.year_to) return true;
+  const y = Number(byear(m));
+  return !!y && (!r.year_from || y >= r.year_from) && (!r.year_to || y <= r.year_to);
+};
+function viewRaces() {
+  const admin = isAdmin();
+  if (!S.data.races) return shell('Preteky', '<p class="empty">Preteky ešte nie sú zapnuté. Správca musí v Supabase spustiť aktualizáciu 11.</p>');
+  const t = today();
+  const up = S.data.races.filter((r) => !r.race_date || r.race_date >= t);
+  const past = S.data.races.filter((r) => r.race_date && r.race_date < t).reverse();
+  const card = (r) => {
+    const n = S.data.entries.filter((e) => e.race_id === r.id).length;
+    return `<li class="card link"><a href="#/pretek/${r.id}"><span class="name">🏁 ${esc(r.name)}</span>
+      <div class="muted">${r.race_date ? fmtDate(r.race_date) : 'bez dátumu'}${r.place ? ` · ${esc(r.place)}` : ''}</div>
+      <div><span class="badge">${raceYears(r)}</span> <span class="badge okt">${n} ${n === 1 ? 'prihlásený' : n >= 2 && n <= 4 ? 'prihlásení' : 'prihlásených'}</span></div></a></li>`;
+  };
+  shell('Preteky', `
+    <a class="btn primary" href="#/pretek-edit/new">+ Nový pretek</a>
+    ${admin ? '' : '<p class="muted small">Do každého preteku pridávate atlétov svojej skupiny.</p>'}
+    <h3>Najbližšie preteky</h3>
+    <ul class="list">${up.map(card).join('') || '<li class="empty">Žiadne pripravované preteky.</li>'}</ul>
+    ${past.length ? `<h3>Minulé preteky</h3><ul class="list">${past.map(card).join('')}</ul>` : ''}`);
+}
+function viewRaceEdit(arg) {
+  const isNew = arg === 'new';
+  const r = isNew ? { name: '', race_date: '', place: '', year_from: '', year_to: '', note: '' } : S.data.races?.find((x) => x.id === Number(arg));
+  if (r && !isNew && !canEditRace(r)) return viewRace(r.id);
+  if (!S.data.races) return viewRaces();
+  if (!r) return shell('Pretek', '<p class="empty">Pretek sa nenašiel.</p>', { back: 'preteky' });
+  const yMax = new Date().getFullYear();
+  shell(isNew ? 'Nový pretek' : 'Upraviť pretek', `
+    <form id="rf" class="form">
+      <label>Názov preteku <input name="name" required placeholder="napr. Halové majstrovstvá kraja" value="${esc(r.name)}"></label>
+      <label>Dátum <input name="race_date" type="date" value="${esc(r.race_date || '')}"></label>
+      <label>Miesto <input name="place" value="${esc(r.place || '')}"></label>
+      <fieldset><legend>Pre ročníky (rok narodenia)</legend>
+      <div class="row2"><label>od <input name="year_from" type="number" min="1940" max="${yMax}" placeholder="napr. 2011" value="${esc(r.year_from ?? '')}"></label>
+      <label>do <input name="year_to" type="number" min="1940" max="${yMax}" placeholder="napr. 2014" value="${esc(r.year_to ?? '')}"></label></div>
+      <p class="muted small">Pridať sa dajú iba atléti narodení v týchto rokoch. Prázdne = bez obmedzenia.</p></fieldset>
+      <label>Poznámka <textarea name="note" placeholder="napr. disciplíny, odchod autobusu">${esc(r.note || '')}</textarea></label>
+      <div class="btns"><button class="primary">Uložiť</button><a class="btn" href="#/${isNew ? 'preteky' : `pretek/${r.id}`}">Zrušiť</a></div>
+    </form>
+    ${isNew ? '' : '<div class="btns"><button class="danger" id="rdel">Zmazať pretek</button></div>'}`, { back: isNew ? 'preteky' : `pretek/${r.id}` });
+  $('#rf').onsubmit = (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const num = (k) => (String(fd.get(k) || '').trim() ? Number(fd.get(k)) : null);
+    const row = { name: String(fd.get('name')).trim(), race_date: fd.get('race_date') || null, place: String(fd.get('place') || '').trim(), year_from: num('year_from'), year_to: num('year_to'), note: String(fd.get('note') || '').trim() };
+    if (row.year_from && row.year_to && row.year_from > row.year_to) [row.year_from, row.year_to] = [row.year_to, row.year_from];
+    if (!isNew) row.id = r.id;
+    act(async () => { const saved = await api.saveRace(row); S.route = `pretek/${saved.id}`; }, 'Uložené');
+  };
+  const del = $('#rdel');
+  if (del) del.onclick = () => {
+    if (!del.dataset.sure) { del.dataset.sure = '1'; del.textContent = 'Naozaj zmazať aj so zoznamom prihlásených?'; return; }
+    act(async () => { await api.deleteRace(r.id); S.route = 'preteky'; }, 'Pretek je zmazaný');
+  };
+}
+function viewRace(id) {
+  const r = S.data.races?.find((x) => x.id === id);
+  if (!r) return shell('Pretek', '<p class="empty">Pretek sa nenašiel.</p>', { back: 'preteky' });
+  const admin = isAdmin();
+  const inRace = new Set(S.data.entries.filter((e) => e.race_id === id).map((e) => e.member_id));
+  const canEdit = (m) => admin || S.data.me.groupIds.includes(m.group_id);
+  const byName = (a, b) => a.last_name.localeCompare(b.last_name, 'sk') || a.first_name.localeCompare(b.first_name, 'sk');
+  const entered = S.data.members.filter((m) => inRace.has(m.id)).sort(byName);
+  const others = inRace.size - entered.length; // atléti iných skupín, ktorých tréner nevidí
+  const pool = S.data.members.filter((m) => !inRace.has(m.id) && canEdit(m) && !isStaff(groupOf(m)) && (!m.left_on || m.left_on >= today()));
+  const fit = pool.filter((m) => raceFits(r, m)).sort(byName);
+  const noYear = pool.filter((m) => !byear(m)).length;
+  const groups = myGroups().filter((g) => fit.some((m) => m.group_id === g.id));
+  const S2 = S.raceQ || '';
+  shell(r.name, `
+    <section class="card">
+      <div><b>🏁 ${esc(r.name)}</b></div>
+      <div class="muted">${r.race_date ? fmtDate(r.race_date) : 'bez dátumu'}${r.place ? ` · ${esc(r.place)}` : ''}</div>
+      <div><span class="badge">${raceYears(r)}</span></div>
+      ${r.note ? `<div class="muted">${esc(r.note)}</div>` : ''}
+      ${canEditRace(r) ? `<a class="btn" href="#/pretek-edit/${r.id}">Upraviť pretek</a>` : ''}
+    </section>
+    <h3>Prihlásení (${inRace.size})</h3>
+    <ul class="picks">${entered.map((m) => `<li><label><span style="flex:1"><b>${esc(memberName(m))}</b>${yearTag(m)} <span class="muted small">${esc(groupOf(m)?.name || '')}</span></span>
+      ${canEdit(m) ? `<button class="link" data-rm="${m.id}" aria-label="Odobrať">✕ odobrať</button>` : ''}</label></li>`).join('') || '<li class="empty">Zatiaľ nikto.</li>'}</ul>
+    ${others > 0 ? `<p class="muted small">+ ${others} z iných skupín.</p>` : ''}
+    <h3>Pridať atlétov</h3>
+    <p class="muted small">Ponúkame iba atlétov, ktorí spĺňajú ${raceYears(r)}.${noYear ? ` ${noYear} ${noYear === 1 ? 'atlét nemá' : 'atléti nemajú'} zadaný rok narodenia, preto ich tu nevidno.` : ''}</p>
+    ${fit.length > 8 ? `<input class="search" id="rq" placeholder="Hľadať" value="${esc(S2)}">` : ''}
+    <form id="addf">${groups.map((g) => `<div class="rgrp"><b class="small">${esc(g.name)}</b><ul class="picks">${fit.filter((m) => m.group_id === g.id).map((m) => `<li data-n="${esc(memberName(m).toLowerCase())}"><label><input type="checkbox" value="${m.id}"> <span>${esc(memberName(m))}${yearTag(m)}</span></label></li>`).join('')}</ul></div>`).join('') || '<p class="empty">Nikto ďalší nespĺňa ročník.</p>'}
+    ${fit.length ? '<div class="btns"><button class="primary" id="addb" disabled>Pridať vybraných</button></div>' : ''}</form>`, { back: 'preteky' });
+  app().querySelectorAll('[data-rm]').forEach((b) => (b.onclick = (e) => { e.preventDefault(); act(() => api.removeEntry(id, Number(b.dataset.rm)), 'Odobraté'); }));
+  const form = $('#addf'), btn = $('#addb');
+  const count = () => { const n = form.querySelectorAll('input:checked').length; if (btn) { btn.disabled = !n; btn.textContent = n ? `Pridať vybraných (${n})` : 'Pridať vybraných'; } };
+  form.onchange = count;
+  const rq = $('#rq');
+  const filter = () => { const q = (rq?.value || '').toLowerCase(); form.querySelectorAll('li[data-n]').forEach((li) => { li.hidden = !!q && !li.dataset.n.includes(q); }); };
+  if (rq) { rq.oninput = () => { S.raceQ = rq.value; filter(); }; filter(); }
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    const ids = [...form.querySelectorAll('input:checked')].map((x) => Number(x.value));
+    if (ids.length) act(() => api.addEntries(id, ids), ids.length === 1 ? 'Atlét je pridaný' : `Pridaní atléti: ${ids.length}`);
+  };
+}
+
 function viewGroupSettings() {
   shell('Skupiny a príspevky', `
     <form class="form card" id="newg">
@@ -843,6 +956,9 @@ function render() {
     case 'historia': return admin ? viewAudit() : viewGroups();
     case 'vypis': return admin ? viewStatement() : viewGroups();
     case 'import': return viewImport(arg);
+    case 'preteky': return viewRaces();
+    case 'pretek': return viewRace(Number(arg));
+    case 'pretek-edit': return viewRaceEdit(arg);
     default: return viewGroups();
   }
 }

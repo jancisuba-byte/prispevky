@@ -83,9 +83,15 @@ export async function load(year) {
   isAdminNow = profile.role === 'admin';
   const pr = profile.role === 'admin' ? await sb.from('member_private').select('member_id,birth_number') : { data: [] };
   const privateData = Object.fromEntries((pr.data || []).map((x) => [x.member_id, x.birth_number]));
+  // preteky (aktualizácia 11); bez nej races = null
+  const [rc, re] = await Promise.all([
+    sb.from('races').select('*').order('race_date', { ascending: true, nullsFirst: false }),
+    sb.from('race_entries').select('race_id,member_id'),
+  ]);
   return {
     me: { ...profile, groupIds: tg.map((t) => t.group_id) },
     groups, members, marks, payments, settings, private: privateData, club,
+    races: rc.error ? null : rc.data, entries: re.error ? [] : re.data,
   };
 }
 
@@ -135,6 +141,16 @@ export async function setBirthNumber(member_id, birth_number, isNew) {
   } else ok(await sb.from('member_private').upsert({ member_id, birth_number, updated_at: new Date().toISOString() }));
 }
 export const saveGroup = (g) => save('groups', g);
+
+// ---------- preteky ----------
+const raceErr = (e) => new Error(/races|race_entries|schema cache/i.test(e.message) ? 'V databáze chýba aktualizácia 11 (preteky).' : e.message);
+export async function saveRace(r) { try { return await save('races', r); } catch (e) { throw raceErr(e); } }
+export async function deleteRace(id) { ok(await sb.from('races').delete().eq('id', id)); }
+export async function addEntries(race_id, member_ids) {
+  const r = await sb.from('race_entries').insert(member_ids.map((member_id) => ({ race_id, member_id })));
+  if (r.error) throw raceErr(r.error);
+}
+export async function removeEntry(race_id, member_id) { ok(await sb.from('race_entries').delete().eq('race_id', race_id).eq('member_id', member_id)); }
 
 export async function auditLog() {
   return ok(await sb.from('audit_log').select('*').order('at', { ascending: false }).limit(100));

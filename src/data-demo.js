@@ -78,7 +78,7 @@ export async function resendConfirm(email) {
 export async function loginOptions(club) {
   const cid = club ? club.id : 1;
   return [
-    ...db.groups.filter((g) => g.club_id === cid).map((g) => ({ id: `g${g.id}`, label: g.name, sub: g.age_label })),
+    ...db.groups.filter((g) => g.club_id === cid).sort((a, b) => a.sort - b.sort).map((g) => ({ id: `g${g.id}`, label: g.name, sub: g.age_label })),
     { id: club ? await clubLogin(club.slug) : 'admin', label: 'Správca klubu', admin: true },
   ];
 }
@@ -125,7 +125,7 @@ export function resetDemo() { db = seed(); persist(); }
 
 export async function load(year) {
   const u = me();
-  const groups = db.groups.filter((g) => g.club_id === u.club_id);
+  const groups = db.groups.filter((g) => g.club_id === u.club_id).sort((a, b) => a.sort - b.sort);
   const gids = new Set(groups.map((g) => g.id));
   const members = db.members.filter((m) => (u.role === 'admin' ? gids.has(m.group_id) : u.groupIds.includes(m.group_id)));
   const ids = new Set(members.map((m) => m.id));

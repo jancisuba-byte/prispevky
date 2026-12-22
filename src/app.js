@@ -779,7 +779,9 @@ function viewGroupSettings() {
     </form>
     <h3>Existujúce skupiny</h3>
     <p class="muted">Prázdna mesačná suma znamená, že skupina platí iba ročne.</p>
-    ${S.data.groups.map((g) => `<form class="form card" data-g="${g.id}">
+    <p class="muted small">Šípkami ↑ ↓ zmeníte poradie skupín (na prihlásení aj u správcu).</p>
+    ${S.data.groups.map((g, i, all) => `<form class="form card" data-g="${g.id}">
+      <div class="gord"><b>${i + 1}. ${esc(g.name)}</b><span><button type="button" class="mv" data-mv="${g.id}" data-d="-1" ${i === 0 ? 'disabled' : ''} aria-label="Posunúť vyššie">↑</button><button type="button" class="mv" data-mv="${g.id}" data-d="1" ${i === all.length - 1 ? 'disabled' : ''} aria-label="Posunúť nižšie">↓</button></span></div>
       <label>Názov <input name="name" value="${esc(g.name)}" required></label>
       <label>Vek <input name="age_label" value="${esc(g.age_label || '')}"></label>
       <label>Mesačne (€) <input name="monthly_fee" type="number" step="0.01" value="${esc(g.monthly_fee ?? '')}"></label>
@@ -791,6 +793,13 @@ function viewGroupSettings() {
     const g = { name: String(fd.get('name')).trim(), age_label: String(fd.get('age_label')).trim(), monthly_fee: fd.get('monthly_fee') === '' ? null : Number(fd.get('monthly_fee')), annual_fee: Number(fd.get('annual_fee')), code: String(fd.get('code')) };
     act(() => api.createGroup(g), `Skupina ${g.name} pridaná. Kód: ${g.code}`);
   };
+  app().querySelectorAll('[data-mv]').forEach((b) => (b.onclick = () => {
+    const list = [...S.data.groups], i = list.findIndex((g) => g.id === Number(b.dataset.mv)), j = i + Number(b.dataset.d);
+    if (j < 0 || j >= list.length) return;
+    [list[i], list[j]] = [list[j], list[i]];
+    const changed = list.map((g, k) => ({ id: g.id, sort: (k + 1) * 10, old: g.sort })).filter((x) => x.sort !== x.old);
+    act(async () => { for (const x of changed) await api.saveGroup({ id: x.id, sort: x.sort }); }, 'Poradie zmenené');
+  }));
   app().querySelectorAll('[data-g]').forEach((form) => (form.onsubmit = (e) => {
     e.preventDefault();
     const fd = new FormData(form);

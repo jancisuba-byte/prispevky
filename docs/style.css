@@ -181,3 +181,4 @@ button.link { background:none; border:0; color:var(--blue); text-decoration:unde
 .entries .disc { width:100%; margin-top:6px; font-size:15px; padding:8px 10px; border:1px solid var(--line); border-radius:8px; }
 .entries .disc.saved { border-color:var(--ok); background:var(--okbg); }
 .entries .disc-ro { margin-top:4px; }
+.gord { display:flex; justify-content:space-between; align-items:center; } .gord .mv { min-width:44px; margin-left:6px; padding:6px 0; }

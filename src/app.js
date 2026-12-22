@@ -520,7 +520,7 @@ function payLine(m) {
 function viewMembersAdmin(staff = false) {
   const q = S.q.toLowerCase();
   const list = S.data.members
-    .filter((m) => !staff || isStaff(groupOf(m))) // Atléti = všetci (atléti, tréneri aj vedenie)
+    .filter((m) => isStaff(groupOf(m)) === staff)
     .filter((m) => !q || memberName(m).toLowerCase().includes(q))
     .sort((a, b) => a.last_name.localeCompare(b.last_name, 'sk'));
   // zaplatené = nemá dlh k dnešku; nezaplatené = má dlh
@@ -535,7 +535,7 @@ function viewMembersAdmin(staff = false) {
     <input class="search" id="q" placeholder="Hľadať" value="${esc(S.q)}">
     <div class="seg pf">${[['all', `Všetci (${list.length})`], ['ok', `✓ Zaplatené (${nOk})`], ['owe', `Nezaplatené (${nOwe})`]].map(([k, l]) => `<button data-pf="${k}" class="${f === k ? 'on' : ''}">${l}</button>`).join('')}</div>
     <ul class="list">${shown.map((m) => `<li class="card link"><a href="#/clen/${m.id}"><span class="name">${esc(memberName(m))}</span>
-      <span class="muted">${!staff && isStaff(groupOf(m)) ? '<span class="badge">tréner / vedenie</span> ' : ''}${esc(groupOf(m)?.name || 'bez skupiny')}${m.left_on ? ` · ukončil ${esc(m.left_on)}` : ''}</span>
+      <span class="muted">${esc(groupOf(m)?.name || 'bez skupiny')}${m.left_on ? ` · ukončil ${esc(m.left_on)}` : ''}</span>
       ${payLine(m)}</a></li>`).join('') || '<li class="empty">Zatiaľ nikto.</li>'}</ul>`);
   app().querySelectorAll('[data-pf]').forEach((b) => (b.onclick = () => { S.payFilter = b.dataset.pf; viewMembersAdmin(staff); }));
   const qi = $('#q');

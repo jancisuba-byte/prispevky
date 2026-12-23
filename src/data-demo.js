@@ -192,6 +192,7 @@ function save(table, row) {
 }
 export async function saveMember(m) {
   const u = me();
+  for (const k of ['annual_amount', 'birth_year', 'birth_date', 'joined_on', 'left_on']) if (m[k] === '') throw new Error(`invalid input syntax: ${k} ""`); // ako Postgres: číslo a dátum nesmú byť prázdny text
   if (u.role !== 'admin') {
     if (!u.groupIds.includes(m.group_id)) throw new Error('Tréner môže pridať a upraviť atléta iba vo svojej skupine.');
     if (m.id) {

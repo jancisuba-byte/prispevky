@@ -555,7 +555,7 @@ function viewMemberEdit(idStr) {
   const groups = myGroups().filter((g) => isStaff(g) === staff || (!isNew && g.id === existing?.group_id));
   const back = admin ? (staff ? 'vedenie' : 'clenovia') : 'skupiny';
   const preferred = groups.some((g) => g.id === S.groupId) ? S.groupId : groups[0]?.id;
-  const m = isNew ? { first_name: '', last_name: '', birth_year: '', birth_date: '', address_street: '', address_no: '', address_city: '', address_zip: '', group_id: preferred, parent_name: '', phone: '', email: '', joined_on: today(), left_on: '', plan: 'monthly', plans: {}, annual_amount: '', note: '' }
+  const m = isNew ? { first_name: '', last_name: '', birth_year: '', birth_date: '', address_street: '', address_no: '', address_city: '', address_zip: '', group_id: preferred, parent_name: '', phone: '', email: '', joined_on: today(), left_on: '', plan: 'monthly', plans: {}, annual_amount: null, note: '' }
     : existing;
   if (!m) return shell('Člen', '<p class="empty">Nenašlo sa.</p>', { back });
   const plans = m.plans || {};
@@ -614,7 +614,7 @@ function viewMemberEdit(idStr) {
         group_id: Number(fd.get('group_id')), parent_name: fd.has('parent_name') ? t('parent_name') : (m.parent_name || ''), phone: t('phone'), email: t('email'),
         joined_on: fd.get('joined_on') || m.joined_on || today(), left_on: fd.has('left_on') ? fd.get('left_on') || null : (m.left_on || null),
         plans: { ...plans, [S.year]: fd.get('plan') || curPlan }, plan: fd.get('plan') || curPlan,
-        annual_amount: !fd.has('annual_amount') ? (m.annual_amount ?? null) : fd.get('annual_amount') === '' ? null : Number(fd.get('annual_amount')), note: t('note'),
+        annual_amount: !fd.has('annual_amount') ? (m.annual_amount === '' ? null : m.annual_amount ?? null) : fd.get('annual_amount') === '' ? null : Number(fd.get('annual_amount')), note: t('note'),
       };
       if (!isNew) row.id = m.id;
       const saved = await api.saveMember(row);
